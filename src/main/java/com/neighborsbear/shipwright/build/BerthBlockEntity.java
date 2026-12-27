@@ -374,7 +374,11 @@ public class BerthBlockEntity extends BlockEntity {
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
-        if (!isBuilding()) return;
+        if (!isBuilding()) {
+            // 빈 태그는 클라이언트가 무시해서 치운 배가 화면에 남는다
+            tag.putBoolean("Empty", true);
+            return;
+        }
         tag.putString("Ship", shipId.toString());
         tag.putString("Wood", wood.getName());
         tag.put("Spot", NbtUtils.writeBlockPos(spot));

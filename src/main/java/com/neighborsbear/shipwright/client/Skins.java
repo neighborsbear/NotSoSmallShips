@@ -29,7 +29,8 @@ final class Skins {
         ResourceLocation wool = ResourceLocation.tryParse("minecraft:" + (sailColor == null || sailColor.isEmpty() ? "white" : sailColor) + "_wool");
         TextureAtlasSprite sail = side(wool == null ? Blocks.WHITE_WOOL.asItem() : BuiltInRegistries.ITEM.get(wool), Blocks.WHITE_WOOL.defaultBlockState());
         return new HullMesh.Skin(plankSprite, logSprite, stripped, side(Blocks.DARK_OAK_PLANKS.asItem(), Blocks.DARK_OAK_PLANKS.defaultBlockState()),
-                side(Blocks.GLASS.asItem(), Blocks.GLASS.defaultBlockState()), side(Blocks.STRIPPED_SPRUCE_LOG.asItem(), Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState()), sail);
+                side(Blocks.LIGHT_BLUE_STAINED_GLASS.asItem(), Blocks.LIGHT_BLUE_STAINED_GLASS.defaultBlockState()),
+                side(Blocks.BLACK_CONCRETE.asItem(), Blocks.BLACK_CONCRETE.defaultBlockState()), side(Blocks.STRIPPED_SPRUCE_LOG.asItem(), Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState()), sail);
     }
 
     private static TextureAtlasSprite side(Item item, BlockState fallback) {

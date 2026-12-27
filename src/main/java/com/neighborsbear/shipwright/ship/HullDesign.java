@@ -68,8 +68,6 @@ public final class HullDesign {
         float section = 0.22F + 0.78F * (float) Math.sqrt(1 - (1 - u) * (1 - u));
         // 고물 아래쪽은 키를 위해 좁아진다
         if (y < 0 && t < 0.28F) section *= Mth.lerp(t / 0.28F, 0.30F, 1.0F);
-        // 위로 갈수록 살짝 오므라든다
-        if (y > 1) section *= 1 - 0.018F * (y - 1);
         return beam / 2 * plan * section;
     }
 
@@ -95,7 +93,7 @@ public final class HullDesign {
     }
 
     /** 포는 주갑판 양옆에 고르게 놓는다. 짝수 칸은 우현, 홀수 칸은 좌현. */
-    private float gunV(int index) {
+    public float gunV(int index) {
         float from = -length / 2 + sternLength + 1.5F, to = length / 2 - foreLength - 1.5F;
         return gunsPerSide == 1 ? (from + to) / 2 : to - (to - from) * index / (gunsPerSide - 1);
     }

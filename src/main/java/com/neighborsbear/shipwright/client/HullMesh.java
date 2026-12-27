@@ -16,7 +16,7 @@ import java.util.List;
  * 조각마다 어느 단계에서 언제 붙는지를 알고 있어서 건조 중인 모습도 같은 데이터로 그린다.
  */
 public final class HullMesh {
-    enum Mat { PLANKS, LOG, STRIPPED, DARK, GLASS, ROPE, SAIL }
+    enum Mat { PLANKS, LOG, STRIPPED, DARK, GLASS, PORT, ROPE, SAIL }
 
     /** order는 그 단계 안에서 붙는 순서 0..1, sail은 돛의 몇 번째 단(0 = 돛이 아님, 5 = 접힌 돛) */
     record Quad(float[] xyz, float nx, float ny, float nz, float u0, float v0, float u1, float v1, Mat mat, Stage stage, float order, int sail) {}
@@ -77,7 +77,9 @@ public final class HullMesh {
     private boolean inside(int i, int j, int k) {
         float v = vOf(i), y = yOf(j);
         if (y < -d.draft || y > d.deckAt(v) + 1) return false;
-        return Math.abs(hOf(k)) <= d.halfWidth(v, y);
+        float half = d.halfWidth(v, y);
+        // 뱃머리 끝이 조각보다 얇아져도 이물대까지 이어지게 한다
+        return half > 0 && Math.abs(hOf(k)) <= Math.max(half, S * 0.6F);
     }
 
     private void set(int i, int j, int k, int kindValue, Mat m) {
@@ -102,7 +104,8 @@ public final class HullMesh {
                     if (shell) {
                         Mat m = Mat.PLANKS;
                         if (y < 0) m = Mat.DARK;
-                        else if (y < S || Math.abs(y - (d.deck - 0.25F)) < 0.3F) m = Mat.LOG;
+                        else if (y < S || Math.abs(y - (d.deck - 0.25F)) < 0.2F) m = Mat.DARK;
+                        else if (gunport(v, y)) m = Mat.PORT;
                         if (aboveDeck && y + S > deckHere + 1) m = Mat.STRIPPED;
                         // 고물 창문
                         if (i > 0 && !inside(i - 1, j, k) && v < -d.length / 2 + 1.5F && y > d.deck - 1.5F && y < d.sternDeck - 0.5F
@@ -130,13 +133,22 @@ public final class HullMesh {
                 boolean here = d.halfWidth(v, Math.max(y, -d.draft + 0.01F)) > 0 && y > -d.draft - 0.6F;
                 boolean below = y < -d.draft && d.halfWidth(v, -d.draft + 0.01F) > 0;
                 boolean stem = y >= -d.draft && y < d.foreDeck + 1 && v > 0 && d.halfWidth(v, y) <= 0 && d.halfWidth(v - 1.0F, y) > 0;
-                boolean post = y >= -d.draft && y < d.deck && v < 0 && d.halfWidth(v, y) <= 0 && d.halfWidth(v + 1.0F, y) > 0;
+                boolean post = y >= -d.draft && y < d.deck && v < 0 && y < 1 && d.halfWidth(v, y) <= 0 && d.halfWidth(v + 1.0F, y) > 0;
                 if (here && below || stem || post) {
                     set(i, j, c, KEEL, Mat.LOG);
                     set(i, j, c - 1, KEEL, Mat.LOG);
                 }
             }
         }
+    }
+
+    /** 갑판 아래 포문. 갑판 위의 포와 엇갈리게 한 줄로 늘어선다. */
+    private boolean gunport(float v, float y) {
+        if (y < d.deck - 1.5F || y > d.deck - 0.5F) return false;
+        for (int g = 0; g + 1 < d.gunsPerSide; g++) {
+            if (Math.abs(v - (d.gunV(g) + d.gunV(g + 1)) / 2) < 0.5F) return true;
+        }
+        return false;
     }
 
     private static Stage stageOf(int kind) {
@@ -360,7 +372,7 @@ public final class HullMesh {
     /* ---------- 그리기 ---------- */
 
     /** 재질마다 쓸 무늬. 나무 종류와 돛 색에 따라 바뀐다. */
-    public record Skin(TextureAtlasSprite planks, TextureAtlasSprite log, TextureAtlasSprite stripped, TextureAtlasSprite dark, TextureAtlasSprite glass, TextureAtlasSprite rope, TextureAtlasSprite sail) {
+    public record Skin(TextureAtlasSprite planks, TextureAtlasSprite log, TextureAtlasSprite stripped, TextureAtlasSprite dark, TextureAtlasSprite glass, TextureAtlasSprite port, TextureAtlasSprite rope, TextureAtlasSprite sail) {
         TextureAtlasSprite of(Mat m) {
             return switch (m) {
                 case PLANKS -> planks;
@@ -368,6 +380,7 @@ public final class HullMesh {
                 case STRIPPED -> stripped;
                 case DARK -> dark;
                 case GLASS -> glass;
+                case PORT -> port;
                 case ROPE -> rope;
                 case SAIL -> sail;
             };
