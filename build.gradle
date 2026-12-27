@@ -44,7 +44,7 @@ neoForge {
         client { client() }
         server { server(); programArgument '--nogui' }
         // 자동 시험: 게임 테스트를 돌리고 끝난다
-        gameTestServer { type = 'gameTestServer'; systemProperty 'neoforge.enabledGameTestNamespaces', mod_id }
+        gameTestServer { type = 'gameTestServer'; gameDirectory = file('run-gametest'); systemProperty 'neoforge.enabledGameTestNamespaces', mod_id }
     }
     mods { "${mod_id}" { sourceSet sourceSets.main; sourceSet sourceSets.gametest } }
 }
@@ -98,4 +98,9 @@ def compileStubs = tasks.register('compileStubs') {
         dependsOn compileStubs
         classpath = files(layout.buildDirectory.dir('compile-stubs')) + classpath
     }
+}
+
+// 지난 시험에서 남은 배가 섞이지 않게 시험 월드를 매번 새로 만든다
+tasks.named('runGameTestServer') {
+    doFirst { delete 'run-gametest/world' }
 }

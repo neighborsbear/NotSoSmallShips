@@ -1,8 +1,9 @@
-build/
+/build/
 .gradle/
 run/
 runs/
 .idea/
 *.iml
-out/
-bin/
+/out/
+/bin/
+run-gametest/

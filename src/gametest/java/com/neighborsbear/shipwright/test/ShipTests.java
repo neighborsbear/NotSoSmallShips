@@ -1,5 +1,6 @@
 package com.neighborsbear.shipwright.test;
 
+import com.mojang.authlib.GameProfile;
 import com.neighborsbear.shipwright.Content;
 import com.neighborsbear.shipwright.Shipwright;
 import com.neighborsbear.shipwright.build.BerthBlockEntity;
@@ -21,18 +22,19 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -41,6 +43,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 @GameTestHolder(Shipwright.ID)
@@ -60,8 +63,10 @@ public class ShipTests {
     }
 
     private static ServerPlayer player(GameTestHelper helper, BlockPos at) {
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        player.setGameMode(GameType.SURVIVAL);
+        // FakePlayer는 탈것에 탈 수 없어서, 패킷을 버리는 연결만 빌려 쓴다
+        GameProfile profile = new GameProfile(UUID.randomUUID(), "builder");
+        ServerPlayer player = new ServerPlayer(helper.getLevel().getServer(), helper.getLevel(), profile, ClientInformation.createDefault());
+        player.connection = new FakePlayer(helper.getLevel(), profile).connection;
         player.setPos(at.getX() + 0.5, at.getY() + 1, at.getZ() + 0.5);
         return player;
     }
@@ -153,7 +158,9 @@ public class ShipTests {
             level.addFreshEntity(villager);
             if (villager.startRiding(ship)) mounted++;
         }
-        helper.assertTrue(mounted >= seats - 1, "only " + mounted + " of " + seats + " could board");
+        StringBuilder free = new StringBuilder();
+        for (ShipSeat seat : ship.getSeats()) if (ship.isSeatFree(seat.id())) free.append(seat.type()).append(' ');
+        helper.assertTrue(mounted >= seats - 1, "only " + mounted + " of " + seats + " could board, passengers " + ship.getPassengers().size() + ", free: " + free);
         ship.setItem(ship.getContainerSize() - 1, new ItemStack(Blocks.STONE, 5));
         CompoundTag tag = new CompoundTag();
         ship.saveWithoutId(tag);
@@ -193,36 +200,43 @@ public class ShipTests {
             if (protect && event.getPos().closerThan(center, 40)) event.setCanceled(true);
         };
         NeoForge.EVENT_BUS.addListener(guard);
-        helper.runAfterDelay(5, () -> helper.assertTrue(player.startRiding(ship, true), "cannot board"));
         BlockPos probe = center.offset(0, 0, 7);
-        helper.runAfterDelay(10, () -> ship.setPos(center.getX() + 0.5, ship.getY(), center.getZ() + 6.5));
-        helper.runAfterDelay(30, () -> {
-            NeoForge.EVENT_BUS.unregister(guard);
-            BlockState now = level.getBlockState(probe);
-            boolean blocked = Boolean.FALSE.equals(IceBreaking.canPass(ship, ice));
-            ship.discard();
-            helper.assertTrue(now.is(ice.getBlock()) != shouldBreak, "ice is " + now + " helmsman=" + ship.getHelmsman());
-            if (protect) helper.assertTrue(blocked, "ship is not stopped by protected ice");
-            helper.succeed();
-        });
+        // 청크가 늦게 켜질 수 있으므로 배가 실제로 움직이기 시작한 뒤부터 센다
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(ship.tickCount > 5, "ship is not ticking"))
+                .thenExecute(() -> helper.assertTrue(player.startRiding(ship, true), "cannot board"))
+                .thenIdle(5)
+                .thenExecute(() -> ship.setPos(center.getX() + 0.5, ship.getY(), center.getZ() + 6.5))
+                .thenIdle(20)
+                .thenExecute(() -> {
+                    NeoForge.EVENT_BUS.unregister(guard);
+                    BlockState now = level.getBlockState(probe);
+                    String state = "ice is " + now + " helmsman=" + ship.getHelmsman() + " passengers=" + ship.getPassengers() + " tier=" + IceBreaking.tierOf(ship)
+                            + " at " + ship.position().subtract(center.getX(), center.getY(), center.getZ()) + " ticks=" + ship.tickCount;
+                    boolean blocked = Boolean.FALSE.equals(IceBreaking.canPass(ship, ice));
+                    ship.discard();
+                    helper.assertTrue(now.is(ice.getBlock()) != shouldBreak, state);
+                    if (protect) helper.assertTrue(blocked, "ship is not stopped by protected ice: " + state);
+                })
+                .thenSucceed();
     }
 
-    @GameTest(template = "empty", batch = "ice1")
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "ice1")
     public static void bowBreaksIce(GameTestHelper helper) {
         ice(helper, 10, 1, Blocks.ICE.defaultBlockState(), false, true);
     }
 
-    @GameTest(template = "empty", batch = "ice2")
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "ice2")
     public static void bowStopsAtPackedIce(GameTestHelper helper) {
         ice(helper, 11, 1, Blocks.PACKED_ICE.defaultBlockState(), false, false);
     }
 
-    @GameTest(template = "empty", batch = "ice3")
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "ice3")
     public static void reinforcedBowBreaksBlueIce(GameTestHelper helper) {
         ice(helper, 12, 2, Blocks.BLUE_ICE.defaultBlockState(), false, true);
     }
 
-    @GameTest(template = "empty", batch = "ice4")
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "ice4")
     public static void protectedIceStays(GameTestHelper helper) {
         ice(helper, 13, 2, Blocks.ICE.defaultBlockState(), true, false);
     }
