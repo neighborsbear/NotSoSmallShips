@@ -16,7 +16,10 @@ plugins {
 
 version = "${minecraft_version}-${mod_version}"
 group = 'com.neighborsbear.shipwright'
-base { archivesName = mod_id }
+base { archivesName = 'notsosmallships' }
+
+// 시험할 때만 넣는 모드. 모드 나무가 되는지 실제 나무 모드로 확인한다.
+configurations { localRuntime; runtimeClasspath.extendsFrom localRuntime }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 repositories {
@@ -54,6 +57,9 @@ neoForge {
 dependencies {
     // Small Ships는 All Rights Reserved. jar에 포함하지 않고 필요한 모드로만 참조한다.
     implementation "maven.modrinth:small-ships:${smallships_version}"
+    localRuntime 'maven.modrinth:biomes-o-plenty:BtZKRp69'
+    localRuntime 'maven.modrinth:terrablender:6e8GCrLb'
+    localRuntime 'maven.modrinth:glitchcore:S2TfWrZR'
     // Small Ships가 안에 담고 있는 설정 API. 실행할 때는 그쪽 것을 쓴다.
     compileOnly('fuzs.forgeconfigapiport:forgeconfigapiport-neoforge:21.1.0') { transitive = false }
 }

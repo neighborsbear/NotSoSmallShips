@@ -1,5 +1,6 @@
 {
-  "itemGroup.shipwright": "조선공",
+  "itemGroup.shipwright": "Not So Small Ships",
+  "item.shipwright.made_of": "재질: %s",
   "block.shipwright.berth": "건조대",
   "item.shipwright.mallet": "조선공의 나무망치",
   "item.shipwright.icebreaker_bow": "쇄빙 선수",

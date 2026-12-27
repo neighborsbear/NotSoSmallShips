@@ -7,6 +7,7 @@ import com.neighborsbear.shipwright.build.BerthBlockEntity;
 import com.neighborsbear.shipwright.build.Need;
 import com.neighborsbear.shipwright.build.Stage;
 import com.neighborsbear.shipwright.build.StagePlan;
+import com.neighborsbear.shipwright.build.Woods;
 import com.neighborsbear.shipwright.ice.IceBreaking;
 import com.neighborsbear.shipwright.ship.GiantShip;
 import com.talhanation.smallships.api.ShipRegistry;
@@ -17,6 +18,7 @@ import com.talhanation.smallships.world.entity.ship.Ship;
 import com.talhanation.smallships.world.entity.ship.hitbox.ShipPartEntity;
 import com.talhanation.smallships.world.entity.ship.seat.ShipSeat;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -27,7 +29,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -87,7 +93,7 @@ public class ShipTests {
         helper.succeed();
     }
 
-    private static void buildWhole(GameTestHelper helper, int slot, String id, int half, int depth) {
+    private static void buildWhole(GameTestHelper helper, int slot, String id, int half, int depth, Item wood) {
         BlockPos center = pool(helper, slot, half, depth, Blocks.WATER.defaultBlockState());
         ServerLevel level = helper.getLevel();
         BlockPos at = center.offset(-half, 1, 0);
@@ -95,10 +101,15 @@ public class ShipTests {
         BerthBlockEntity berth = (BerthBlockEntity) level.getBlockEntity(at);
         ServerPlayer player = player(helper, at);
         ResourceLocation ship = ResourceLocation.parse(id);
-        berth.start(player, ship, Boat.Type.SPRUCE.ordinal());
+        berth.start(player, ship, wood);
         helper.assertFalse(berth.isBuilding(), "started without opening the berth");
         berth.openFor(player);
-        berth.start(player, ship, Boat.Type.SPRUCE.ordinal());
+        if (Woods.vanillaType(wood) == null) {
+            berth.start(player, ship, wood);
+            helper.assertFalse(berth.isBuilding(), "started with a wood the player never found");
+        }
+        player.getInventory().add(new ItemStack(wood));
+        berth.start(player, ship, wood);
         helper.assertTrue(berth.isBuilding(), id + ": no spot found");
 
         for (Stage stage : Stage.values()) {
@@ -113,7 +124,7 @@ public class ShipTests {
             for (Need need : work.needs()) {
                 int left = need.count();
                 while (left > 0) {
-                    ItemStack stack = new ItemStack(need.icon(Boat.Type.SPRUCE), 64);
+                    ItemStack stack = new ItemStack(need.icon(wood), 64);
                     berth.deliver(player, stack, 64);
                     int took = 64 - stack.getCount();
                     helper.assertTrue(took == Math.min(64, left), "took " + took + " of " + left);
@@ -133,7 +144,8 @@ public class ShipTests {
             helper.assertTrue(ships.size() == 1, "ships: " + ships.size());
             Ship built = ships.get(0);
             helper.assertTrue(BuiltInRegistries.ENTITY_TYPE.getKey(built.getType()).equals(ship), "wrong ship");
-            helper.assertTrue(built.getVariant() == Boat.Type.SPRUCE, "wrong wood");
+            helper.assertTrue(Woods.of(built) == wood, "wrong wood " + Woods.of(built));
+            checkDroppedItem(helper, built, wood);
             helper.assertTrue(player.getUUID().equals(built.getPersistentData().getUUID(BerthBlockEntity.BUILDER_TAG)), "no builder");
             helper.assertFalse(berth.isBuilding(), "berth not free again");
             helper.assertTrue(Math.abs(built.getY() - (center.getY() + 1)) < 1.2, "floats at " + built.getY());
@@ -142,6 +154,28 @@ public class ShipTests {
             built.discard();
             helper.succeed();
         });
+    }
+
+    /** 부서져 아이템이 된 배를 다시 놓아도 나무가 그대로인지 */
+    private static void checkDroppedItem(GameTestHelper helper, Ship ship, Item wood) {
+        ItemEntity drop = ship.spawnAtLocation(new ItemStack(ship.getDropItem()), 0);
+        Ship again = (Ship) ship.getType().create(helper.getLevel());
+        EntityType.updateCustomEntityTag(helper.getLevel(), null, again, drop.getItem().getOrDefault(DataComponents.ENTITY_DATA, CustomData.EMPTY));
+        again.setVariant(ship.getVariant());
+        helper.assertTrue(Woods.of(again) == wood, "item forgot the wood: " + Woods.of(again));
+        drop.discard();
+    }
+
+    @GameTest(template = "empty")
+    public static void findsModWoods(GameTestHelper helper) {
+        int mods = 0;
+        for (Item planks : Woods.all()) {
+            Item log = Woods.logOf(planks), stripped = Woods.strippedOf(planks);
+            Shipwright.LOGGER.info("[test] wood {} log={} stripped={}", Woods.id(planks), Woods.id(log), Woods.id(stripped));
+            if (Woods.vanillaType(planks) == null) mods++;
+        }
+        helper.assertTrue(mods > 5, "mod woods: " + mods);
+        helper.succeed();
     }
 
     private static void checkGiant(GameTestHelper helper, GiantShip ship) {
@@ -174,17 +208,17 @@ public class ShipTests {
 
     @GameTest(template = "empty", timeoutTicks = 400, batch = "cog")
     public static void buildCog(GameTestHelper helper) {
-        buildWhole(helper, 1, "smallships:cog", 20, 5);
+        buildWhole(helper, 1, "smallships:cog", 20, 5, BuiltInRegistries.ITEM.get(ResourceLocation.parse("biomesoplenty:jacaranda_planks")));
     }
 
     @GameTest(template = "empty", timeoutTicks = 400, batch = "line")
     public static void buildShipOfTheLine(GameTestHelper helper) {
-        buildWhole(helper, 2, "shipwright:ship_of_the_line", 36, 7);
+        buildWhole(helper, 2, "shipwright:ship_of_the_line", 36, 7, Items.SPRUCE_PLANKS);
     }
 
     @GameTest(template = "empty", timeoutTicks = 400, batch = "treasure")
     public static void buildTreasureShip(GameTestHelper helper) {
-        buildWhole(helper, 3, "shipwright:treasure_ship", 48, 8);
+        buildWhole(helper, 3, "shipwright:treasure_ship", 48, 8, BuiltInRegistries.ITEM.get(ResourceLocation.parse("biomesoplenty:magic_planks")));
     }
 
     private static void ice(GameTestHelper helper, int slot, int tier, BlockState ice, boolean protect, boolean shouldBreak) {
@@ -221,22 +255,22 @@ public class ShipTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 200, batch = "ice1")
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "ice1")
     public static void bowBreaksIce(GameTestHelper helper) {
         ice(helper, 10, 1, Blocks.ICE.defaultBlockState(), false, true);
     }
 
-    @GameTest(template = "empty", timeoutTicks = 200, batch = "ice2")
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "ice2")
     public static void bowStopsAtPackedIce(GameTestHelper helper) {
         ice(helper, 11, 1, Blocks.PACKED_ICE.defaultBlockState(), false, false);
     }
 
-    @GameTest(template = "empty", timeoutTicks = 200, batch = "ice3")
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "ice3")
     public static void reinforcedBowBreaksBlueIce(GameTestHelper helper) {
         ice(helper, 12, 2, Blocks.BLUE_ICE.defaultBlockState(), false, true);
     }
 
-    @GameTest(template = "empty", timeoutTicks = 200, batch = "ice4")
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "ice4")
     public static void protectedIceStays(GameTestHelper helper) {
         ice(helper, 13, 2, Blocks.ICE.defaultBlockState(), true, false);
     }

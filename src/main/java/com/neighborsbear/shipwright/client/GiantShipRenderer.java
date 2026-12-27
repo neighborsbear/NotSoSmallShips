@@ -2,6 +2,7 @@ package com.neighborsbear.shipwright.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import com.neighborsbear.shipwright.build.Woods;
 import com.neighborsbear.shipwright.ship.GiantShip;
 import com.talhanation.smallships.client.model.ShipModel;
 import com.talhanation.smallships.client.renderer.entity.ShipRenderer;
@@ -50,7 +51,7 @@ public class GiantShipRenderer<T extends GiantShip> extends ShipRenderer<T> {
         SailDamage.State sails = SailDamage.getState(ship);
         int state = sails == SailDamage.State.DESTROYED ? -1 : ship.getSailState();
         Meshes.get(ship.design()).renderFinished(pose.last(), buffers.getBuffer(RenderType.entityCutoutNoCull(Skins.ATLAS)),
-                Skins.of(ship.getVariant(), ship.getData(Ship.SAIL_COLOR)), light, state, sails == SailDamage.State.TORN);
+                Skins.of(Woods.of(ship), ship.getData(Ship.SAIL_COLOR)), light, state, sails == SailDamage.State.TORN);
         pose.popPose();
 
         pose.translate(0, ship.getRenderPoseHeight(), 0);

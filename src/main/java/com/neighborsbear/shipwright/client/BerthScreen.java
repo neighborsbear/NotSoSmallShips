@@ -4,10 +4,10 @@ import com.neighborsbear.shipwright.build.BerthBlockEntity;
 import com.neighborsbear.shipwright.build.Need;
 import com.neighborsbear.shipwright.build.Stage;
 import com.neighborsbear.shipwright.build.StagePlan;
+import com.neighborsbear.shipwright.build.Woods;
 import com.neighborsbear.shipwright.net.Payloads;
 import com.talhanation.smallships.api.ShipRegistry;
 import com.talhanation.smallships.api.ShipType;
-import com.talhanation.smallships.world.dockyard.DockyardRecipe;
 import com.talhanation.smallships.world.entity.ship.ContainerShip;
 import com.talhanation.smallships.world.entity.ship.Ship;
 import com.talhanation.smallships.world.entity.ship.abilities.Cannonable;
@@ -17,8 +17,9 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
@@ -26,11 +27,13 @@ import java.util.List;
 
 /** 건조대 화면. 비어 있으면 배를 고르고, 짓는 중이면 단계와 남은 재료를 보여 준다. */
 public class BerthScreen extends Screen {
-    private static final int W = 256, H = 206, ROW = 20;
+    private static final int W = 256, H = 206, ROW = 20, COLUMNS = 13;
 
     private final Payloads.OpenBerth data;
     private int ship;
-    private Boat.Type wood = Boat.Type.OAK;
+    private Item wood = Items.OAK_PLANKS;
+    private List<Item> woods = List.of();
+    private boolean picking;
     private boolean wasBuilding;
     private boolean confirmCancel;
     private Component stats = Component.empty();
@@ -56,36 +59,27 @@ public class BerthScreen extends Screen {
                     rebuildWidgets();
                     return;
                 }
-                PacketDistributor.sendToServer(new Payloads.BerthAction(data.pos(), "", 0));
+                PacketDistributor.sendToServer(new Payloads.BerthAction(data.pos(), "", ""));
                 onClose();
             }).bounds(x + 58, y + H - 26, 140, 20).build());
             return;
         }
         addRenderableWidget(Button.builder(Component.literal("<"), b -> cycleShip(-1)).bounds(x + 8, y + 20, 20, 20).build());
         addRenderableWidget(Button.builder(Component.literal(">"), b -> cycleShip(1)).bounds(x + W - 28, y + 20, 20, 20).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.shipwright.wood", new ItemStack(DockyardRecipe.plankItemOf(wood)).getHoverName()), b -> {
-            wood = nextWood();
-            rebuildWidgets();
+        addRenderableWidget(Button.builder(Component.translatable("gui.shipwright.wood", wood.getDescription()), b -> {
+            picking = !picking;
         }).bounds(x + 8, y + H - 26, 118, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.shipwright.start"), b -> {
-            PacketDistributor.sendToServer(new Payloads.BerthAction(data.pos(), data.ships().get(ship).ship().toString(), wood.ordinal()));
+            PacketDistributor.sendToServer(new Payloads.BerthAction(data.pos(), data.ships().get(ship).ship().toString(), Woods.id(wood).toString()));
             onClose();
         }).bounds(x + 130, y + H - 26, 118, 20).build());
+        woods = Woods.all().stream().filter(item -> Woods.isSelectable(item, minecraft.player)).toList();
         updateStats();
     }
 
     private void cycleShip(int by) {
         ship = Math.floorMod(ship + by, data.ships().size());
         updateStats();
-    }
-
-    private Boat.Type nextWood() {
-        Boat.Type[] all = Boat.Type.values();
-        for (int i = 1; i <= all.length; i++) {
-            Boat.Type next = all[(wood.ordinal() + i) % all.length];
-            if (DockyardRecipe.isWoodSelectable(next, minecraft.player)) return next;
-        }
-        return wood;
     }
 
     private void updateStats() {
@@ -127,12 +121,24 @@ public class BerthScreen extends Screen {
         boolean building = berth.isBuilding();
         StagePlan plan = building ? berth.plan() : data.ships().get(ship).plan();
         var id = building ? berth.shipId() : data.ships().get(ship).ship();
-        Boat.Type kind = building ? berth.wood() : wood;
+        Item kind = building ? berth.wood() : wood;
         g.drawCenteredString(font, Component.translatable("entity." + id.getNamespace() + "." + id.getPath()), width / 2, y + 23, 0xFFFFFFFF);
         g.drawCenteredString(font, building ? status(berth) : stats, width / 2, y + 35, 0xFFB8A58A);
 
         List<Component> tooltip = null;
         int top = y + 50;
+        if (picking && !building) {
+            for (int i = 0; i < woods.size(); i++) {
+                int slotX = x + 11 + i % COLUMNS * 18, slotY = top + i / COLUMNS * 18;
+                if (slotY > y + H - 46) break;
+                boolean hovered = mouseX >= slotX && mouseX < slotX + 18 && mouseY >= slotY && mouseY < slotY + 18;
+                if (hovered || woods.get(i) == wood) g.fill(slotX, slotY, slotX + 18, slotY + 18, hovered ? 0x80E8C98A : 0x407FBF6A);
+                g.renderItem(new ItemStack(woods.get(i)), slotX + 1, slotY + 1);
+                if (hovered) tooltip = List.of(woods.get(i).getDescription());
+            }
+            if (tooltip != null) g.renderComponentTooltip(font, tooltip, mouseX, mouseY);
+            return;
+        }
         for (Stage stage : Stage.values()) {
             int s = stage.ordinal(), rowY = top + s * ROW;
             boolean done = building && berth.stageIndex() > s, current = building && berth.stageIndex() == s;
@@ -161,6 +167,21 @@ public class BerthScreen extends Screen {
         if (berth.isLaunching()) return Component.translatable("gui.shipwright.launching");
         if (berth.isFinished()) return Component.translatable("gui.shipwright.ready");
         return Component.translatable("gui.shipwright.working", Stage.byIndex(berth.stageIndex()).title(), (int) (berth.stageProgress() * 100));
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (picking && !wasBuilding) {
+            int column = (int) Math.floor((mouseX - ((width - W) / 2 + 11)) / 18), row = (int) Math.floor((mouseY - ((height - H) / 2 + 50)) / 18);
+            int index = row * COLUMNS + column;
+            if (column >= 0 && column < COLUMNS && row >= 0 && row < 6 && index < woods.size()) {
+                wood = woods.get(index);
+                picking = false;
+                rebuildWidgets();
+                return true;
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override

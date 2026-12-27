@@ -5,7 +5,6 @@ import com.neighborsbear.shipwright.Content;
 import com.neighborsbear.shipwright.net.Payloads;
 import com.talhanation.smallships.api.ShipRegistry;
 import com.talhanation.smallships.api.ShipType;
-import com.talhanation.smallships.world.dockyard.DockyardRecipe;
 import com.talhanation.smallships.world.dockyard.WaterSpawnFinder;
 import com.talhanation.smallships.world.entity.ship.Ship;
 import com.talhanation.smallships.world.entity.ship.hitbox.ShipPartEntity;
@@ -27,8 +26,9 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -49,7 +49,7 @@ public class BerthBlockEntity extends BlockEntity {
     public static final int LAUNCH_TICKS = 80;
 
     @Nullable private ResourceLocation shipId;
-    private Boat.Type wood = Boat.Type.OAK;
+    private Item wood = Items.OAK_PLANKS;
     @Nullable private BlockPos spot;
     @Nullable private UUID builder;
     @Nullable private StagePlan plan;
@@ -90,7 +90,7 @@ public class BerthBlockEntity extends BlockEntity {
         return shipId;
     }
 
-    public Boat.Type wood() {
+    public Item wood() {
         return wood;
     }
 
@@ -138,12 +138,11 @@ public class BerthBlockEntity extends BlockEntity {
         return viewers.contains(player.getUUID()) && player.distanceToSqr(worldPosition.getCenter()) < 100;
     }
 
-    public void start(ServerPlayer player, ResourceLocation id, int woodOrdinal) {
+    public void start(ServerPlayer player, ResourceLocation id, Item chosen) {
         if (!mayControl(player) || isBuilding()) return;
         ShipType type = ShipRegistry.get(id);
-        if (type == null || woodOrdinal < 0 || woodOrdinal >= Boat.Type.values().length) return;
-        Boat.Type chosen = Boat.Type.values()[woodOrdinal];
-        if (!DockyardRecipe.isWoodSelectable(chosen, player)) {
+        if (type == null) return;
+        if (!Woods.isSelectable(chosen, player)) {
             player.displayClientMessage(Component.translatable("message.shipwright.wood_unknown"), true);
             return;
         }
@@ -274,7 +273,7 @@ public class BerthBlockEntity extends BlockEntity {
         mallet.hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
         level.playSound(null, worldPosition, SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 1.0F, 0.9F + level.random.nextFloat() * 0.3F);
         if (level instanceof ServerLevel server) {
-            server.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.OAK_PLANKS.defaultBlockState()),
+            server.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Block.byItem(wood).defaultBlockState()),
                     worldPosition.getX() + 0.5, worldPosition.getY() + 1.1, worldPosition.getZ() + 0.5, 4, 0.2, 0.1, 0.2, 0);
         }
         StagePlan.StageWork now = plan.get(Stage.byIndex(stage));
@@ -345,7 +344,7 @@ public class BerthBlockEntity extends BlockEntity {
         }
         Ship ship = type.summon(level, spot.getX() + 0.5, spot.getY() + 1.0, spot.getZ() + 0.5);
         if (ship == null) return;
-        ship.setVariant(wood);
+        Woods.apply(ship, wood);
         ship.setYRot(yaw());
         ship.yRotO = ship.getYRot();
         if (builder != null) ship.getPersistentData().putUUID(BUILDER_TAG, builder);
@@ -380,7 +379,7 @@ public class BerthBlockEntity extends BlockEntity {
             return;
         }
         tag.putString("Ship", shipId.toString());
-        tag.putString("Wood", wood.getName());
+        tag.putString("Wood", Woods.id(wood).toString());
         tag.put("Spot", NbtUtils.writeBlockPos(spot));
         if (builder != null) tag.putUUID("Builder", builder);
         tag.putInt("Stage", stage);
@@ -416,7 +415,7 @@ public class BerthBlockEntity extends BlockEntity {
             launching = 0;
             return;
         }
-        wood = Boat.Type.byName(tag.getString("Wood"));
+        wood = Woods.byId(tag.getString("Wood"));
         spot = NbtUtils.readBlockPos(tag, "Spot").orElse(null);
         builder = tag.hasUUID("Builder") ? tag.getUUID("Builder") : null;
         stage = tag.getInt("Stage");

@@ -3,6 +3,7 @@ package com.neighborsbear.shipwright.net;
 import com.neighborsbear.shipwright.Shipwright;
 import com.neighborsbear.shipwright.build.BerthBlockEntity;
 import com.neighborsbear.shipwright.build.StagePlan;
+import com.neighborsbear.shipwright.build.Woods;
 import com.talhanation.smallships.api.ShipRegistry;
 import com.talhanation.smallships.api.ShipType;
 import com.talhanation.smallships.world.dockyard.DockyardRecipeManager;
@@ -48,10 +49,10 @@ public final class Payloads {
     }
 
     /** 클라이언트 -> 서버: 건조 시작(ship이 있음) 또는 취소(ship이 빈 문자열) */
-    public record BerthAction(BlockPos pos, String ship, int wood) implements CustomPacketPayload {
+    public record BerthAction(BlockPos pos, String ship, String wood) implements CustomPacketPayload {
         public static final Type<BerthAction> TYPE = new Type<>(Shipwright.id("berth_action"));
         public static final StreamCodec<ByteBuf, BerthAction> CODEC = StreamCodec.composite(
-                BlockPos.STREAM_CODEC, BerthAction::pos, ByteBufCodecs.stringUtf8(256), BerthAction::ship, ByteBufCodecs.VAR_INT, BerthAction::wood, BerthAction::new);
+                BlockPos.STREAM_CODEC, BerthAction::pos, ByteBufCodecs.stringUtf8(256), BerthAction::ship, ByteBufCodecs.stringUtf8(256), BerthAction::wood, BerthAction::new);
 
         @Override
         public Type<BerthAction> type() {
@@ -68,7 +69,7 @@ public final class Payloads {
             if (payload.ship().isEmpty()) berth.cancel(player);
             else {
                 ResourceLocation id = ResourceLocation.tryParse(payload.ship());
-                if (id != null) berth.start(player, id, payload.wood());
+                if (id != null) berth.start(player, id, Woods.byId(payload.wood()));
             }
         });
     }

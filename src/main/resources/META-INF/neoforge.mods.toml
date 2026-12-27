@@ -5,7 +5,7 @@ license = "All Rights Reserved"
 [[mods]]
 modId = "shipwright"
 version = "${mod_version}"
-displayName = "Small Ships: Shipwright"
+displayName = "Not So Small Ships"
 authors = "neighborsbear"
 description = '''
 Build Small Ships vessels step by step, sail giant ships and break the ice of the polar seas.

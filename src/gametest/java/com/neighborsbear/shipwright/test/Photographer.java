@@ -18,7 +18,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
@@ -50,6 +52,11 @@ public final class Photographer {
     private record Step(int ticks, Runnable run) {}
 
     private static final boolean ON = Boolean.getBoolean("shipwright.photos");
+    /** 사진에 쓸 나무. 여러 나무를 한 번에 보도록 배마다 다르게 고른다. */
+    private static Item wood(String id) {
+        return BuiltInRegistries.ITEM.get(ResourceLocation.parse(id));
+    }
+
     private static final int SEA = -12;
     private static final List<Step> STEPS = new ArrayList<>();
     private static boolean created, planned;
@@ -130,10 +137,12 @@ public final class Photographer {
             server(level -> level.setDayTime(3500));
         });
         String[] ships = {"smallships:cog", "shipwright:ship_of_the_line", "shipwright:treasure_ship"};
+        String[] woods = {"biomesoplenty:jacaranda_planks", "biomesoplenty:redwood_planks", "biomesoplenty:magic_planks"};
         double[] size = {9, 26, 40};
         for (int s = 0; s < ships.length; s++) {
             BlockPos at = new BlockPos(s * 160, SEA + 1, 0);
             double r = size[s];
+            int index0 = s;
             String id = ships[s], name = id.substring(id.indexOf(':') + 1);
             BlockPos[] spot = new BlockPos[1];
             add(60, () -> look(at.getX() + r, SEA + r * 0.7, at.getZ() + r, at.getX(), SEA + 2, at.getZ()));
@@ -143,7 +152,8 @@ public final class Photographer {
                 BerthBlockEntity berth = (BerthBlockEntity) level.getBlockEntity(at);
                 FakePlayer builder = builder(level, at);
                 berth.openFor(builder);
-                berth.start(builder, ResourceLocation.parse(id), Boat.Type.OAK.ordinal());
+                builder.getInventory().add(new ItemStack(wood(woods[index0])));
+                berth.start(builder, ResourceLocation.parse(id), wood(woods[index0]));
                 if (!berth.isBuilding()) Shipwright.LOGGER.error("[photo] {} did not start", id);
                 spot[0] = berth.spot();
             }));
@@ -194,11 +204,16 @@ public final class Photographer {
         add(5, () -> shoot("berth_block"));
         add(20, () -> server(level -> ((BerthBlockEntity) level.getBlockEntity(at)).openFor(level.getServer().getPlayerList().getPlayers().get(0))));
         add(5, () -> shoot("berth_choose"));
+        add(5, () -> {
+            var screen = Minecraft.getInstance().screen;
+            screen.mouseClicked((screen.width - 256) / 2.0 + 20, (screen.height - 206) / 2.0 + 190, 0);
+        });
+        add(5, () -> shoot("berth_woods"));
         add(20, () -> server(level -> {
             BerthBlockEntity berth = (BerthBlockEntity) level.getBlockEntity(at);
             FakePlayer builder = builder(level, at);
             berth.openFor(builder);
-            berth.start(builder, ResourceLocation.parse("shipwright:ship_of_the_line"), Boat.Type.OAK.ordinal());
+            berth.start(builder, ResourceLocation.parse("shipwright:ship_of_the_line"), Items.OAK_PLANKS);
             work(level, at, 1);
             work(level, at, 0.4F);
         }));
@@ -227,7 +242,7 @@ public final class Photographer {
         int stage = berth.stageIndex();
         if (berth.isFinished()) return;
         for (Need need : berth.plan().get(Stage.byIndex(stage)).needs()) {
-            for (int left = need.count(); left > 0; left -= 64) berth.deliver(player, new ItemStack(need.icon(Boat.Type.OAK), 64), 64);
+            for (int left = need.count(); left > 0; left -= 64) berth.deliver(player, new ItemStack(need.icon(berth.wood()), 64), 64);
         }
         ItemStack mallet = new ItemStack(Content.MALLET.get());
         while (berth.stageIndex() == stage && !berth.isFinished() && (until >= 1 || berth.stageProgress() < until)) berth.swing(player, mallet, InteractionHand.MAIN_HAND);

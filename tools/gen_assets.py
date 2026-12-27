@@ -41,7 +41,7 @@ els=[el([0,11,0],[16,13,16],'#planks')]+[el([x,0,z],[x+3,11,z+3],'#log') for x i
 w(A+'models/block/berth.json',{'parent':'block/block','textures':{'planks':'minecraft:block/spruce_planks','log':'minecraft:block/stripped_oak_log','particle':'minecraft:block/spruce_planks'},'elements':els})
 w(A+'blockstates/berth.json',{'variants':{f'facing={d}':{'model':'shipwright:block/berth','y':y} for d,y in (('north',0),('east',90),('south',180),('west',270))}})
 w(A+'models/item/berth.json',{'parent':'shipwright:block/berth'})
-ko={'itemGroup.shipwright':'조선공','block.shipwright.berth':'건조대','item.shipwright.mallet':'조선공의 나무망치','item.shipwright.icebreaker_bow':'쇄빙 선수','item.shipwright.reinforced_icebreaker_bow':'강화 쇄빙 선수',
+ko={'itemGroup.shipwright':'Not So Small Ships','item.shipwright.made_of':'재질: %s','block.shipwright.berth':'건조대','item.shipwright.mallet':'조선공의 나무망치','item.shipwright.icebreaker_bow':'쇄빙 선수','item.shipwright.reinforced_icebreaker_bow':'강화 쇄빙 선수',
 'item.shipwright.icebreaker_bow.tooltip':'멈춘 배에 우클릭해 달면 얼음을 깨며 나아갑니다','item.shipwright.reinforced_icebreaker_bow.tooltip':'꽁꽁 언 얼음과 푸른얼음까지 깨며 나아갑니다',
 'entity.shipwright.ship_of_the_line':'전열함','entity.shipwright.treasure_ship':'보물선',
 'stage.shipwright.keel':'용골 놓기','stage.shipwright.frame':'늑골 세우기','stage.shipwright.planking':'외판 붙이기','stage.shipwright.deck':'갑판 깔기','stage.shipwright.mast':'돛대 세우기','stage.shipwright.rigging':'돛 달기',
@@ -51,7 +51,7 @@ ko={'itemGroup.shipwright':'조선공','block.shipwright.berth':'건조대','ite
 'message.shipwright.ice_protected':'이곳의 얼음은 깰 수 없습니다',
 'gui.shipwright.wood':'나무: %s','gui.shipwright.start':'건조 시작','gui.shipwright.cancel':'건조 그만두기','gui.shipwright.cancel_confirm':'지은 부분은 절반만 돌려받음','gui.shipwright.stats':'길이 %s블록 · 좌석 %s · 짐칸 %s · 대포 %s',
 'gui.shipwright.done':'완료','gui.shipwright.launching':'진수 중','gui.shipwright.ready':'완성! 나무망치로 진수하세요','gui.shipwright.working':'%s %s%%'}
-en={'itemGroup.shipwright':'Shipwright','block.shipwright.berth':"Shipwright's Berth",'item.shipwright.mallet':"Shipwright's Mallet",'item.shipwright.icebreaker_bow':'Icebreaker Bow','item.shipwright.reinforced_icebreaker_bow':'Reinforced Icebreaker Bow',
+en={'itemGroup.shipwright':'Not So Small Ships','item.shipwright.made_of':'Made of %s','block.shipwright.berth':"Shipwright's Berth",'item.shipwright.mallet':"Shipwright's Mallet",'item.shipwright.icebreaker_bow':'Icebreaker Bow','item.shipwright.reinforced_icebreaker_bow':'Reinforced Icebreaker Bow',
 'item.shipwright.icebreaker_bow.tooltip':'Right-click a resting ship to fit it. Breaks ice as she sails','item.shipwright.reinforced_icebreaker_bow.tooltip':'Also breaks packed ice and blue ice',
 'entity.shipwright.ship_of_the_line':'Ship of the Line','entity.shipwright.treasure_ship':'Treasure Ship',
 'stage.shipwright.keel':'Lay keel','stage.shipwright.frame':'Raise frames','stage.shipwright.planking':'Plank hull','stage.shipwright.deck':'Lay decks','stage.shipwright.mast':'Step masts','stage.shipwright.rigging':'Rig sails',
@@ -79,4 +79,4 @@ shaped('reinforced_icebreaker_bow',['DOD','OBO','DOD'],{'D':I('minecraft:diamond
 P=lambda n:{'tag':'minecraft:planks','count':n}; J=lambda i,n:{'item':'minecraft:'+i,'count':n}
 w(D+'dockyard_recipes/ship_of_the_line.json',{'build_time':12000,'ingredients':[P(640),J('white_wool',160),J('string',96),J('iron_ingot',48)]})
 w(D+'dockyard_recipes/treasure_ship.json',{'build_time':24000,'ingredients':[P(1536),J('white_wool',384),J('string',192),J('iron_ingot',128)]})
-w(R+'pack.mcmeta',{'pack':{'description':'Small Ships: Shipwright','pack_format':34}})
+w(R+'pack.mcmeta',{'pack':{'description':'Not So Small Ships','pack_format':34}})

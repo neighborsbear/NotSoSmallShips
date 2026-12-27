@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import com.neighborsbear.shipwright.build.BerthBlockEntity;
 import com.neighborsbear.shipwright.build.Stage;
+import com.neighborsbear.shipwright.build.Woods;
 import com.neighborsbear.shipwright.ship.GiantShip;
 import com.talhanation.smallships.api.ShipType;
 import com.talhanation.smallships.world.entity.ship.Ship;
@@ -106,7 +107,7 @@ public class BerthRenderer implements BlockEntityRenderer<BerthBlockEntity> {
         if (shown == null || !shown.key.equals(key)) {
             Ship ship = type.summon(berth.getLevel(), 0, -100, 0);
             if (ship == null) return null;
-            ship.setVariant(berth.wood());
+            Woods.apply(ship, berth.wood());
             ship.setCustomName(null);
             shown = new Shown(key, ship);
             dummies.put(berth, shown);

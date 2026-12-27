@@ -1,5 +1,6 @@
 {
-  "itemGroup.shipwright": "Shipwright",
+  "itemGroup.shipwright": "Not So Small Ships",
+  "item.shipwright.made_of": "Made of %s",
   "block.shipwright.berth": "Shipwright's Berth",
   "item.shipwright.mallet": "Shipwright's Mallet",
   "item.shipwright.icebreaker_bow": "Icebreaker Bow",
