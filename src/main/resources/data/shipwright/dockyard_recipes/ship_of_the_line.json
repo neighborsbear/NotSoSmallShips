@@ -1,0 +1,21 @@
+{
+  "build_time": 12000,
+  "ingredients": [
+    {
+      "tag": "minecraft:planks",
+      "count": 640
+    },
+    {
+      "item": "minecraft:white_wool",
+      "count": 160
+    },
+    {
+      "item": "minecraft:string",
+      "count": 96
+    },
+    {
+      "item": "minecraft:iron_ingot",
+      "count": 48
+    }
+  ]
+}

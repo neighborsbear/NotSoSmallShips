@@ -30,6 +30,14 @@ repositories {
     }
 }
 
+sourceSets {
+    // 시험용 코드. 배포하는 jar에는 들어가지 않는다.
+    gametest {
+        compileClasspath += main.output + main.compileClasspath
+        runtimeClasspath += main.output + main.runtimeClasspath
+    }
+}
+
 neoForge {
     version = neo_version
     runs {
@@ -38,7 +46,7 @@ neoForge {
         // 자동 시험: 게임 테스트를 돌리고 끝난다
         gameTestServer { type = 'gameTestServer'; systemProperty 'neoforge.enabledGameTestNamespaces', mod_id }
     }
-    mods { "${mod_id}" { sourceSet sourceSets.main } }
+    mods { "${mod_id}" { sourceSet sourceSets.main; sourceSet sourceSets.gametest } }
 }
 
 dependencies {
@@ -85,7 +93,9 @@ def compileStubs = tasks.register('compileStubs') {
         target.bytes = writer.toByteArray()
     }
 }
-tasks.named('compileJava') {
-    dependsOn compileStubs
-    classpath = files(layout.buildDirectory.dir('compile-stubs')) + classpath
+['compileJava', 'compileGametestJava'].each { name ->
+    tasks.named(name) {
+        dependsOn compileStubs
+        classpath = files(layout.buildDirectory.dir('compile-stubs')) + classpath
+    }
 }

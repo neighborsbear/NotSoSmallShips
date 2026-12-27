@@ -1,0 +1,29 @@
+package com.neighborsbear.shipwright.client;
+
+import com.neighborsbear.shipwright.Content;
+import com.neighborsbear.shipwright.Shipwright;
+import com.neighborsbear.shipwright.net.Payloads;
+import net.minecraft.client.Minecraft;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+
+@EventBusSubscriber(modid = Shipwright.ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+public final class ClientSetup {
+    @SubscribeEvent
+    public static void setup(FMLClientSetupEvent event) {
+        Payloads.openScreen = payload -> Minecraft.getInstance().setScreen(new BerthScreen(payload));
+    }
+
+    @SubscribeEvent
+    public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(Content.SHIP_OF_THE_LINE.get(), GiantShipRenderer::new);
+        event.registerEntityRenderer(Content.TREASURE_SHIP.get(), GiantShipRenderer::new);
+        event.registerBlockEntityRenderer(Content.BERTH_ENTITY.get(), BerthRenderer::new);
+    }
+
+    private ClientSetup() {
+    }
+}

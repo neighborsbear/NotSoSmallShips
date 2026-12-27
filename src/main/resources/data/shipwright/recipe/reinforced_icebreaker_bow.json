@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "DOD",
+    "OBO",
+    "DOD"
+  ],
+  "key": {
+    "D": {
+      "item": "minecraft:diamond"
+    },
+    "O": {
+      "item": "minecraft:obsidian"
+    },
+    "B": {
+      "item": "shipwright:icebreaker_bow"
+    }
+  },
+  "result": {
+    "id": "shipwright:reinforced_icebreaker_bow",
+    "count": 1
+  }
+}
