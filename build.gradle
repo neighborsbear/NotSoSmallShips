@@ -1,0 +1,91 @@
+import org.objectweb.asm.ClassReader
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.ClassWriter
+import org.objectweb.asm.MethodVisitor
+import org.objectweb.asm.Opcodes
+
+buildscript {
+    repositories { mavenCentral() }
+    dependencies { classpath 'org.ow2.asm:asm:9.8' }
+}
+
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version '2.0.152'
+}
+
+version = "${minecraft_version}-${mod_version}"
+group = 'com.neighborsbear.shipwright'
+base { archivesName = mod_id }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+    exclusiveContent {
+        forRepository { maven { url = 'https://raw.githubusercontent.com/Fuzss/modresources/main/maven/' } }
+        filter { includeGroup 'fuzs.forgeconfigapiport' }
+    }
+}
+
+neoForge {
+    version = neo_version
+    runs {
+        client { client() }
+        server { server(); programArgument '--nogui' }
+        // 자동 시험: 게임 테스트를 돌리고 끝난다
+        gameTestServer { type = 'gameTestServer'; systemProperty 'neoforge.enabledGameTestNamespaces', mod_id }
+    }
+    mods { "${mod_id}" { sourceSet sourceSets.main } }
+}
+
+dependencies {
+    // Small Ships는 All Rights Reserved. jar에 포함하지 않고 필요한 모드로만 참조한다.
+    implementation "maven.modrinth:small-ships:${smallships_version}"
+    // Small Ships가 안에 담고 있는 설정 API. 실행할 때는 그쪽 것을 쓴다.
+    compileOnly('fuzs.forgeconfigapiport:forgeconfigapiport-neoforge:21.1.0') { transitive = false }
+}
+
+processResources {
+    def props = [mod_version: mod_version]
+    inputs.properties props
+    filesMatching('META-INF/neoforge.mods.toml') { expand props }
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+// Small Ships의 Ship.getParts()는 List를, NeoForge의 IEntityExtension.getParts()는 배열을 돌려준다.
+// 실행할 때는 서로 다른 메서드라 문제가 없지만 javac는 Ship을 상속하는 것 자체를 거부한다.
+// 그래서 컴파일할 때만 그 메서드를 뺀 IEntityExtension을 먼저 보게 한다. 결과물에는 들어가지 않는다.
+def compileStubs = tasks.register('compileStubs') {
+    def out = layout.buildDirectory.dir('compile-stubs')
+    def cp = configurations.compileClasspath
+    inputs.files(cp)
+    outputs.dir(out)
+    doLast {
+        def name = 'net/neoforged/neoforge/common/extensions/IEntityExtension.class'
+        byte[] bytes = null
+        cp.files.findAll { it.name.endsWith('.jar') }.each { f ->
+            new java.util.zip.ZipFile(f).withCloseable { zip ->
+                def e = zip.getEntry(name)
+                if (e != null && bytes == null) bytes = zip.getInputStream(e).bytes
+            }
+        }
+        if (bytes == null) throw new GradleException('IEntityExtension not found')
+        def writer = new ClassWriter(0)
+        new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            MethodVisitor visitMethod(int access, String method, String desc, String sig, String[] ex) {
+                return method == 'getParts' ? null : super.visitMethod(access, method, desc, sig, ex)
+            }
+        }, 0)
+        def target = out.get().file(name).asFile
+        target.parentFile.mkdirs()
+        target.bytes = writer.toByteArray()
+    }
+}
+tasks.named('compileJava') {
+    dependsOn compileStubs
+    classpath = files(layout.buildDirectory.dir('compile-stubs')) + classpath
+}

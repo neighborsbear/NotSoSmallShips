@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "com.neighborsbear.shipwright.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["ShipMixin", "ShipRegistryMixin"],
+  "injectors": { "defaultRequire": 1 }
+}
