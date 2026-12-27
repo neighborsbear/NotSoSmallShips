@@ -46,7 +46,7 @@ neoForge {
     runs {
         client { client() }
         // 단계마다 사진을 찍고 끝난다 (Photographer)
-        photos { client(); gameDirectory = file('run-photos'); systemProperty 'shipwright.photos', 'true'; programArguments.addAll '--width', '1280', '--height', '720' }
+        photos { client(); gameDirectory = file('run-photos'); systemProperty 'shipwright.photos', 'true'; systemProperty 'shipwright.photos.only', providers.gradleProperty('only').getOrElse('all'); programArguments.addAll '--width', '1280', '--height', '720' }
         server { server(); programArgument '--nogui' }
         // 자동 시험: 게임 테스트를 돌리고 끝난다
         gameTestServer { type = 'gameTestServer'; gameDirectory = file('run-gametest'); systemProperty 'neoforge.enabledGameTestNamespaces', mod_id }
@@ -112,3 +112,6 @@ def compileStubs = tasks.register('compileStubs') {
 tasks.named('runGameTestServer') {
     doFirst { delete 'run-gametest/world' }
 }
+
+// 서버 콘솔에 명령을 넣을 수 있게 한다
+tasks.named('runServer') { standardInput = System.in }

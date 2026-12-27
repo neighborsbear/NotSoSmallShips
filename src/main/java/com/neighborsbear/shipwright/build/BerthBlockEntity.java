@@ -52,6 +52,8 @@ public class BerthBlockEntity extends BlockEntity {
     private Item wood = Items.OAK_PLANKS;
     @Nullable private BlockPos spot;
     @Nullable private UUID builder;
+    /** 세상이 만들어질 때 놓인 건조대. 처음 가까이 가면 짓다 만 배가 된다. */
+    private boolean found;
     @Nullable private StagePlan plan;
     private int stage;
     /** 지금 단계에서 자리마다 넣은 재료. [자리 * 재료 수 + 재료] */
@@ -187,22 +189,57 @@ public class BerthBlockEntity extends BlockEntity {
             player.displayClientMessage(Component.translatable("message.shipwright.wood_unknown"), true);
             return;
         }
-        BlockPos found = findSpot(level, worldPosition, type);
-        if (found == null) {
+        BlockPos at = findSpot(level, worldPosition, type);
+        if (at == null) {
             player.displayClientMessage(Component.translatable("message.shipwright.no_water"), true);
             return;
         }
+        begin(type, id, chosen, at);
+        builder = player.getUUID();
+        level.playSound(null, worldPosition, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1, 0.8F);
+        sync();
+    }
+
+    private void begin(ShipType type, ResourceLocation id, Item chosen, BlockPos at) {
         shipId = id;
         wood = chosen;
-        spot = found;
-        builder = player.getUUID();
+        spot = at;
+        found = false;
         plan = StagePlan.of(type);
         layout = null;
         stage = 0;
         launching = 0;
         beginStage();
-        level.playSound(null, worldPosition, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1, 0.8F);
-        sync();
+    }
+
+    public void markFound() {
+        found = true;
+        setChanged();
+    }
+
+    /** 누가 짓다 두고 간 배를 되살린다. 둘레의 물에 맞는 배를 큰 것부터 찾고, 맞는 것이 없으면 건조대만 남는다. */
+    private void revive() {
+        found = false;
+        setChanged();
+        List<Item> woods = List.of(Items.OAK_PLANKS, Items.SPRUCE_PLANKS, Items.BIRCH_PLANKS, Items.DARK_OAK_PLANKS);
+        List<String> ships = level.random.nextFloat() < 0.4F ? List.of("shipwright:rowboat") : List.of("smallships:brigg", "smallships:cog", "shipwright:rowboat");
+        for (String name : ships) {
+            ResourceLocation id = ResourceLocation.parse(name);
+            ShipType type = ShipRegistry.get(id);
+            BlockPos at = type == null ? null : findSpot(level, worldPosition, type);
+            if (at == null) continue;
+            begin(type, id, woods.get(level.random.nextInt(woods.size())), at);
+            stage = level.random.nextInt(3);
+            beginStage();
+            // 몇 자리는 지어져 있고 몇 자리는 비어 있다
+            int kinds = isFinished() ? 0 : plan.get(now()).needs().size();
+            for (int site = 0; kinds > 0 && site < layout().count(now()) - 1; site++) {
+                if (level.random.nextInt(3) == 0) continue;
+                for (int n = 0; n < kinds; n++) filled[site * kinds + n] = siteNeed(site, n);
+            }
+            sync();
+            return;
+        }
     }
 
     public void cancel(ServerPlayer player) {
@@ -258,6 +295,7 @@ public class BerthBlockEntity extends BlockEntity {
     /* ---------- 짓기 ---------- */
 
     private void beginStage() {
+        while (!isFinished() && plan.get(now()).needs().isEmpty()) stage++;
         filled = isFinished() || layout() == null ? new int[0] : new int[layout.count(now()) * plan.get(now()).needs().size()];
         spawnSites();
     }
@@ -394,6 +432,7 @@ public class BerthBlockEntity extends BlockEntity {
     }
 
     public static void tick(Level level, BlockPos pos, BlockState state, BerthBlockEntity berth) {
+        if (berth.found && !level.isClientSide() && level.getGameTime() % 20 == 0 && level.hasNearbyAlivePlayer(pos.getX(), pos.getY(), pos.getZ(), 48)) berth.revive();
         if (berth.launching <= 0) {
             if (!level.isClientSide() && berth.isBuilding() && level.getGameTime() % 20 == 0) berth.spawnSites();
             return;
@@ -449,6 +488,7 @@ public class BerthBlockEntity extends BlockEntity {
         if (!isBuilding()) {
             // 빈 태그는 클라이언트가 무시해서 치운 배가 화면에 남는다
             tag.putBoolean("Empty", true);
+            if (found) tag.putBoolean("Found", true);
             return;
         }
         tag.putString("Ship", shipId.toString());
@@ -480,6 +520,7 @@ public class BerthBlockEntity extends BlockEntity {
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         layout = null;
+        found = tag.getBoolean("Found");
         shipId = tag.contains("Ship") ? ResourceLocation.tryParse(tag.getString("Ship")) : null;
         if (shipId == null) {
             plan = null;

@@ -2,6 +2,7 @@ package com.neighborsbear.shipwright;
 
 import com.neighborsbear.shipwright.net.Payloads;
 import com.neighborsbear.shipwright.ship.GiantShip;
+import com.neighborsbear.shipwright.ship.Rowboat;
 import com.talhanation.smallships.api.ShipItems;
 import com.talhanation.smallships.api.ShipRegistry;
 import com.talhanation.smallships.api.ShipType;
@@ -28,11 +29,14 @@ public class Shipwright {
         Content.register(bus);
         ShipItems.register(ID, GiantShip.ShipOfTheLine.ID, GiantShip.ShipOfTheLine::summon);
         ShipItems.register(ID, GiantShip.TreasureShip.ID, GiantShip.TreasureShip::summon);
+        ShipItems.register(ID, Rowboat.ID, Rowboat::summon);
         bus.addListener(Payloads::register);
         bus.addListener(this::setup);
     }
 
     private void setup(FMLCommonSetupEvent event) {
+        ShipRegistry.register(ShipType.builder(id(Rowboat.ID), Rowboat::summon)
+                .buildTime(60 * 20).ingredient(ItemTags.PLANKS, 32).ingredient(Items.STICK, 4).build());
         ShipRegistry.register(ShipType.builder(id(GiantShip.ShipOfTheLine.ID), GiantShip.ShipOfTheLine::summon)
                 .buildTime(10 * 60 * 20).ingredient(ItemTags.PLANKS, 640).ingredient(Items.WHITE_WOOL, 160)
                 .ingredient(Items.STRING, 96).ingredient(Items.IRON_INGOT, 48).build());

@@ -8,6 +8,7 @@ import com.neighborsbear.shipwright.build.SiteLayout;
 import com.neighborsbear.shipwright.build.Stage;
 import com.neighborsbear.shipwright.build.Woods;
 import com.neighborsbear.shipwright.ship.GiantShip;
+import com.neighborsbear.shipwright.ship.Rowboat;
 import com.talhanation.smallships.api.ShipType;
 import com.talhanation.smallships.world.entity.ship.Ship;
 import com.talhanation.smallships.world.entity.ship.hitbox.ShipPartEntity;
@@ -67,6 +68,9 @@ public class BerthRenderer implements BlockEntityRenderer<BerthBlockEntity> {
         pose.translate(0, lift, 0);
         if (ship instanceof GiantShip giant) {
             Meshes.get(giant.design()).renderBuilding(pose.last(), blocks, skin, worldLight, stage, sites, layout);
+            pose.popPose();
+        } else if (ship instanceof Rowboat) {
+            RowboatRenderer.draw(pose.last(), blocks, skin, worldLight, stage, sites, layout);
             pose.popPose();
         } else {
             if (stage <= Stage.PLANKING.ordinal()) skeleton(pose.last(), blocks, skin, worldLight, ship, layout, stage, sites);
@@ -173,27 +177,31 @@ public class BerthRenderer implements BlockEntityRenderer<BerthBlockEntity> {
     }
 
     static void box(PoseStack.Pose pose, VertexConsumer out, TextureAtlasSprite sprite, int light, float x0, float y0, float z0, float x1, float y1, float z1) {
+        box(pose, out, sprite, light, -1, x0, y0, z0, x1, y1, z1);
+    }
+
+    static void box(PoseStack.Pose pose, VertexConsumer out, TextureAtlasSprite sprite, int light, int color, float x0, float y0, float z0, float x1, float y1, float z1) {
         // 가장 긴 축을 한 블록씩 끊어 무늬가 늘어나지 않게 한다
         float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
         if (dx <= 0 || dy <= 0 || dz <= 0) return;
-        if (dx >= dy && dx >= dz) for (float a = x0; a < x1 - 1.0E-3F; a++) piece(pose, out, sprite, light, a, y0, z0, Math.min(a + 1, x1), y1, z1);
-        else if (dy >= dz) for (float a = y0; a < y1 - 1.0E-3F; a++) piece(pose, out, sprite, light, x0, a, z0, x1, Math.min(a + 1, y1), z1);
-        else for (float a = z0; a < z1 - 1.0E-3F; a++) piece(pose, out, sprite, light, x0, y0, a, x1, y1, Math.min(a + 1, z1));
+        if (dx >= dy && dx >= dz) for (float a = x0; a < x1 - 1.0E-3F; a++) piece(pose, out, sprite, light, color, a, y0, z0, Math.min(a + 1, x1), y1, z1);
+        else if (dy >= dz) for (float a = y0; a < y1 - 1.0E-3F; a++) piece(pose, out, sprite, light, color, x0, a, z0, x1, Math.min(a + 1, y1), z1);
+        else for (float a = z0; a < z1 - 1.0E-3F; a++) piece(pose, out, sprite, light, color, x0, y0, a, x1, y1, Math.min(a + 1, z1));
     }
 
-    private static void piece(PoseStack.Pose p, VertexConsumer o, TextureAtlasSprite s, int l, float x0, float y0, float z0, float x1, float y1, float z1) {
+    private static void piece(PoseStack.Pose p, VertexConsumer o, TextureAtlasSprite s, int l, int color, float x0, float y0, float z0, float x1, float y1, float z1) {
         float dx = Math.min(1, x1 - x0), dy = Math.min(1, y1 - y0), dz = Math.min(1, z1 - z0);
-        face(p, o, s, l, dx, dy, 0, 0, -1, x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0);
-        face(p, o, s, l, dx, dy, 0, 0, 1, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1);
-        face(p, o, s, l, dz, dy, -1, 0, 0, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0);
-        face(p, o, s, l, dz, dy, 1, 0, 0, x1, y0, z0, x1, y0, z1, x1, y1, z1, x1, y1, z0);
-        face(p, o, s, l, dx, dz, 0, -1, 0, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1);
-        face(p, o, s, l, dx, dz, 0, 1, 0, x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1);
+        face(p, o, s, l, color, dx, dy, 0, 0, -1, x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0);
+        face(p, o, s, l, color, dx, dy, 0, 0, 1, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1);
+        face(p, o, s, l, color, dz, dy, -1, 0, 0, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0);
+        face(p, o, s, l, color, dz, dy, 1, 0, 0, x1, y0, z0, x1, y0, z1, x1, y1, z1, x1, y1, z0);
+        face(p, o, s, l, color, dx, dz, 0, -1, 0, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1);
+        face(p, o, s, l, color, dx, dz, 0, 1, 0, x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1);
     }
 
-    private static void face(PoseStack.Pose p, VertexConsumer o, TextureAtlasSprite s, int l, float w, float h, float nx, float ny, float nz, float... c) {
+    private static void face(PoseStack.Pose p, VertexConsumer o, TextureAtlasSprite s, int l, int color, float w, float h, float nx, float ny, float nz, float... c) {
         for (int i = 0; i < 4; i++) {
-            o.addVertex(p, c[i * 3], c[i * 3 + 1], c[i * 3 + 2]).setColor(255, 255, 255, 255).setUv(s.getU(i == 0 || i == 3 ? 0 : w), s.getV(i < 2 ? 1 : 1 - h))
+            o.addVertex(p, c[i * 3], c[i * 3 + 1], c[i * 3 + 2]).setColor(color).setUv(s.getU(i == 0 || i == 3 ? 0 : w), s.getV(i < 2 ? 1 : 1 - h))
                     .setOverlay(OverlayTexture.NO_OVERLAY).setLight(l).setNormal(p, nx, ny, nz);
         }
     }

@@ -6,6 +6,11 @@ import com.neighborsbear.shipwright.Shipwright;
 import com.neighborsbear.shipwright.build.BerthBlockEntity;
 import com.neighborsbear.shipwright.build.BuildSite;
 import com.neighborsbear.shipwright.build.Need;
+import com.neighborsbear.shipwright.deck.Paint;
+import com.neighborsbear.shipwright.deck.DeckEvents;
+import com.neighborsbear.shipwright.deck.DeckBlock;
+import com.neighborsbear.shipwright.deck.Deck;
+import com.neighborsbear.shipwright.deck.Anchor;
 import com.neighborsbear.shipwright.build.Stage;
 import com.neighborsbear.shipwright.build.StagePlan;
 import com.neighborsbear.shipwright.build.Woods;
@@ -40,6 +45,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.level.BlockEvent;
@@ -145,7 +151,7 @@ public class ShipTests {
         helper.assertTrue(berth.isFinished(), "not finished");
         berth.strike(player, new ItemStack(Content.MALLET.get()), InteractionHand.MAIN_HAND);
         helper.assertTrue(berth.isLaunching(), "not launching");
-        helper.runAfterDelay(BerthBlockEntity.LAUNCH_TICKS + 60, () -> {
+        helper.startSequence().thenWaitUntil(() -> helper.assertFalse(berth.isBuilding(), "still launching")).thenIdle(40).thenExecute(() -> {
             List<Ship> ships = level.getEntitiesOfClass(Ship.class, new AABB(center).inflate(half + 8), s -> true);
             helper.assertTrue(ships.size() == 1, "ships: " + ships.size());
             Ship built = ships.get(0);
@@ -158,8 +164,7 @@ public class ShipTests {
             if (built instanceof GiantShip giant) checkGiant(helper, giant);
             Shipwright.LOGGER.info("[test] {} afloat at y={} parts={} seats={}", id, built.getY(), built.getParts().size(), built.getMaxPassengers());
             built.discard();
-            helper.succeed();
-        });
+        }).thenSucceed();
     }
 
     /** 배에 직접 재료를 우클릭해서 짓는다. 자리가 생기고, 채우면 사라지는지 본다. */
@@ -192,6 +197,139 @@ public class ShipTests {
                 .thenIdle(3)
                 .thenExecute(() -> helper.assertTrue(level.getEntitiesOfClass(BuildSite.class, area).isEmpty(), "sites stay after cancel"))
                 .thenSucceed();
+    }
+
+    private static Ship afloat(GameTestHelper helper, String type, BlockPos center) {
+        Ship ship = ShipRegistry.get(ResourceLocation.parse(type)).summon(helper.getLevel(), center.getX() + 0.5, center.getY() + 1, center.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(ship);
+        return ship;
+    }
+
+    private static void put(GameTestHelper helper, ServerPlayer player, Ship ship, ItemStack stack, double v, double h) {
+        int before = Deck.of(ship).pieces().size();
+        DeckEvents.place(player, ship, stack, Deck.toWorld(ship, v, 1, h));
+        helper.assertTrue(Deck.of(ship).pieces().size() == before + 1, "could not place " + stack + " on the deck, deck " + Deck.deckAt(ship, v, h) + " free " + Deck.of(ship).isFree(ship, v, Deck.deckAt(ship, v, h), h) + " count " + before + "/" + Deck.limit(ship));
+    }
+
+    /** 갑판에 놓은 상자, 화로, 양조기가 배와 함께 움직이고 저장되고, 배가 부서지면 내용물을 돌려준다 */
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "deck")
+    public static void deckBlocks(GameTestHelper helper) {
+        BlockPos center = pool(helper, 24, 24, 5, Blocks.WATER.defaultBlockState());
+        ServerLevel level = helper.getLevel();
+        Ship ship = afloat(helper, "shipwright:ship_of_the_line", center);
+        ship.setYRot(37);
+        ServerPlayer player = player(helper, center);
+        Vec3 world = Deck.toWorld(ship, 5, 2, -1.5);
+        Vec3 back = Deck.toLocal(ship, world);
+        helper.assertTrue(Math.abs(back.x - 5) < 0.01 && Math.abs(back.z + 1.5) < 0.01, "ship coordinates do not round trip");
+        ItemStack box = new ItemStack(Items.BLUE_SHULKER_BOX);
+        box.set(net.minecraft.core.component.DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(List.of(new ItemStack(Items.MAP, 5))));
+        put(helper, player, ship, new ItemStack(Items.CHEST), 5, 0);
+        put(helper, player, ship, new ItemStack(Items.FURNACE), 4, 0);
+        put(helper, player, ship, new ItemStack(Items.BREWING_STAND), 3, 0);
+        put(helper, player, ship, box, 5, 1.5);
+        put(helper, player, ship, new ItemStack(Items.CRAFTING_TABLE), 4, 1.5);
+        int count = Deck.of(ship).pieces().size();
+        DeckEvents.place(player, ship, new ItemStack(Items.BARREL), Deck.toWorld(ship, 5, 1, 0));
+        DeckEvents.place(player, ship, new ItemStack(Items.BARREL), Deck.toWorld(ship, 0.5, 1, 0));
+        DeckEvents.place(player, ship, new ItemStack(Items.BARREL), Deck.toWorld(ship, 5, 1, 9));
+        helper.assertTrue(Deck.of(ship).pieces().size() == count, "placed into a block, a mast or the sea");
+        helper.assertFalse(DeckEvents.place(player, ship, new ItemStack(Items.TNT), Deck.toWorld(ship, 6, 1, 0)), "TNT is not deck cargo");
+        var pieces = Deck.of(ship).pieces();
+        pieces.get(0).slots().setItem(0, new ItemStack(Items.DIAMOND, 7));
+        pieces.get(1).slots().setItem(0, new ItemStack(Items.RAW_IRON, 2));
+        pieces.get(1).slots().setItem(1, new ItemStack(Items.COAL));
+        pieces.get(2).slots().setItem(0, net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.POTION, net.minecraft.world.item.alchemy.Potions.WATER));
+        pieces.get(2).slots().setItem(3, new ItemStack(Items.NETHER_WART));
+        pieces.get(2).slots().setItem(4, new ItemStack(Items.BLAZE_POWDER));
+        helper.assertTrue(pieces.get(3).slots().getItem(0).getCount() == 5, "shulker contents lost");
+        // 청크가 늦게 돌기 시작할 수 있어 배가 실제로 지낸 시간을 센다
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(ship.tickCount > 430, "still smelting")).thenExecute(() -> {
+            helper.assertTrue(pieces.get(1).slots().getItem(2).is(Items.IRON_INGOT) && pieces.get(1).slots().getItem(2).getCount() == 2, "furnace made " + pieces.get(1).slots().getItem(2));
+            var potion = pieces.get(2).slots().getItem(0).get(net.minecraft.core.component.DataComponents.POTION_CONTENTS);
+            helper.assertTrue(potion != null && potion.is(net.minecraft.world.item.alchemy.Potions.AWKWARD), "not brewed");
+            // 배가 움직이면 따라간다
+            ship.setPos(ship.getX() + 3, ship.getY(), ship.getZ());
+        }).thenIdle(3).thenExecute(() -> {
+            var at = pieces.get(0).entity();
+            helper.assertTrue(at != null && at.position().distanceTo(Deck.toWorld(ship, 5, at.getY() - ship.getY(), 0)) < 0.3, "chest left behind");
+            player.setPos(at.position());
+            at.interact(player, InteractionHand.MAIN_HAND);
+            helper.assertTrue(player.containerMenu instanceof net.minecraft.world.inventory.ChestMenu, "chest did not open");
+            pieces.get(4).entity().interact(player, InteractionHand.MAIN_HAND);
+            helper.assertTrue(player.containerMenu instanceof net.minecraft.world.inventory.CraftingMenu m && m.stillValid(player), "crafting table did not open");
+            player.setPos(player.position().add(30, 0, 0));
+        }).thenIdle(3).thenExecute(() -> {
+            helper.assertTrue(player.containerMenu == player.inventoryMenu, "menu stays open from afar");
+            // 저장했다 불러온다
+            Ship copy = afloat(helper, "shipwright:ship_of_the_line", center);
+            CompoundTag saved = ship.saveWithoutId(new CompoundTag());
+            copy.load(saved);
+            var loaded = Deck.of(copy).pieces();
+            helper.assertTrue(loaded.size() == 5 && loaded.get(0).slots().getItem(0).getCount() == 7 && loaded.get(3).slots().getItem(0).is(Items.MAP), "deck not saved");
+            copy.remove(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            ship.discard();
+        }).thenIdle(3).thenExecute(() -> {
+            AABB area = new AABB(center).inflate(30);
+            var items = level.getEntitiesOfClass(ItemEntity.class, area);
+            helper.assertTrue(items.stream().anyMatch(i -> i.getItem().is(Items.DIAMOND) && i.getItem().getCount() > 0), "contents lost with the ship");
+            helper.assertTrue(items.stream().anyMatch(i -> i.getItem().is(Items.BLUE_SHULKER_BOX) && i.getItem().has(net.minecraft.core.component.DataComponents.CONTAINER)), "shulker box lost");
+            helper.assertTrue(level.getEntitiesOfClass(DeckBlock.class, area).isEmpty(), "deck blocks outlive the ship");
+        }).thenSucceed();
+    }
+
+    /** 닻을 내리면 밀어도 그 자리에 있고, 올리면 다시 움직인다. 끈으로 다른 배를 묶는다. */
+    @GameTest(template = "empty", timeoutTicks = 600, batch = "anchor")
+    public static void anchorAndTow(GameTestHelper helper) {
+        BlockPos center = pool(helper, 20, 20, 5, Blocks.WATER.defaultBlockState());
+        ServerLevel level = helper.getLevel();
+        Ship ship = afloat(helper, "smallships:cog", center);
+        ServerPlayer player = player(helper, center);
+        put(helper, player, ship, new ItemStack(Content.ANCHOR.get()), 1.5, 0);
+        Paint.set(ship, net.minecraft.world.item.DyeColor.RED);
+        Ship boat = afloat(helper, "shipwright:rowboat", center.offset(0, 0, 7));
+        double[] x = new double[2];
+        helper.startSequence().thenIdle(40).thenExecute(() -> {
+            var windlass = Deck.of(ship).pieces().get(0).entity();
+            player.setPos(windlass.position());
+            windlass.interact(player, InteractionHand.MAIN_HAND);
+            helper.assertTrue(Anchor.isDown(ship), "anchor not down");
+            helper.assertTrue(Anchor.depth(ship) > 2 && Anchor.depth(ship) < 7, "chain of " + Anchor.depth(ship));
+            x[0] = ship.getX();
+            ship.setSpeed(0.3F);
+        }).thenIdle(20).thenExecute(() -> {
+            helper.assertTrue(Math.abs(ship.getX() - x[0]) < 0.1, "drifts at anchor");
+            var windlass = Deck.of(ship).pieces().get(0).entity();
+            boat.setLeashedTo(player, true);
+            windlass.interact(player, InteractionHand.MAIN_HAND);
+            helper.assertTrue(boat.getLeashHolder() == windlass, "boat not tied");
+            helper.assertTrue(Anchor.isDown(ship), "tying weighed the anchor");
+            windlass.interact(player, InteractionHand.MAIN_HAND);
+            helper.assertFalse(Anchor.isDown(ship), "anchor not up");
+            boat.discard();
+            ship.discard();
+        }).thenSucceed();
+    }
+
+    /** 물가에 남겨진 건조대는 사람이 다가오면 짓다 만 배가 되고, 이어서 지을 수 있다 */
+    @GameTest(template = "empty", timeoutTicks = 400, batch = "found")
+    public static void foundShip(GameTestHelper helper) {
+        BlockPos center = pool(helper, 20, 20, 5, Blocks.WATER.defaultBlockState());
+        ServerLevel level = helper.getLevel();
+        BlockPos at = center.offset(-20, 1, 0);
+        level.setBlock(at, Content.BERTH.get().defaultBlockState(), 3);
+        BerthBlockEntity berth = (BerthBlockEntity) level.getBlockEntity(at);
+        berth.markFound();
+        berth.loadWithComponents(berth.saveWithoutMetadata(level.registryAccess()), level.registryAccess());
+        ServerPlayer near = player(helper, at);
+        level.addNewPlayer(near);
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(berth.isBuilding(), "nothing found"))
+                .thenExecute(() -> {
+                    helper.assertFalse(berth.isFinished(), "found ship is finished");
+                    helper.assertTrue(berth.stageProgress() < 1, "nothing left to build");
+                    level.removeBlock(at, false);
+                    level.removePlayerImmediately(near, net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+                }).thenSucceed();
     }
 
     /** 부서져 아이템이 된 배를 다시 놓아도 나무가 그대로인지 */

@@ -139,12 +139,15 @@ public class BerthScreen extends Screen {
             if (tooltip != null) g.renderComponentTooltip(font, tooltip, mouseX, mouseY);
             return;
         }
+        int row = 0;
         for (Stage stage : Stage.values()) {
-            int s = stage.ordinal(), rowY = top + s * ROW;
+            // 노 젓는 배에는 돛대와 돛이 없다
+            if (plan.get(stage).needs().isEmpty()) continue;
+            int s = stage.ordinal(), rowY = top + row++ * ROW;
             boolean done = building && berth.stageIndex() > s, current = building && berth.stageIndex() == s;
             if (current) g.fill(x + 4, rowY - 1, x + W - 4, rowY + ROW - 2, 0x40E8C98A);
             int color = done ? 0xFF7FBF6A : current || !building ? 0xFFFFFFFF : 0xFF8A7B66;
-            g.drawString(font, Component.literal((s + 1) + ". ").append(stage.title()), x + 10, rowY + 5, color);
+            g.drawString(font, Component.literal(row + ". ").append(stage.title()), x + 10, rowY + 5, color);
             if (done) {
                 g.drawString(font, Component.translatable("gui.shipwright.done"), x + 96, rowY + 5, color);
                 continue;

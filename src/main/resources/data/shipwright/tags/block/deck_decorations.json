@@ -1,0 +1,23 @@
+{
+  "values": [
+    "minecraft:lantern",
+    "minecraft:soul_lantern",
+    "#minecraft:flower_pots",
+    "#minecraft:wool_carpets",
+    "#minecraft:wool",
+    "#c:bookshelves",
+    "minecraft:hay_block",
+    "minecraft:composter",
+    "minecraft:cauldron",
+    "minecraft:target",
+    "minecraft:skeleton_skull",
+    "minecraft:pumpkin",
+    "minecraft:carved_pumpkin",
+    "minecraft:jack_o_lantern",
+    "minecraft:melon",
+    "minecraft:scaffolding",
+    "minecraft:beehive",
+    "minecraft:enchanting_table",
+    "minecraft:fletching_table"
+  ]
+}

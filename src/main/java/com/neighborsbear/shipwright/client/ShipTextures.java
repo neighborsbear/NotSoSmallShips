@@ -8,6 +8,7 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 
 import java.io.IOException;
@@ -17,20 +18,40 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Supplier;
 
 /**
- * 모드 나무로 지은 Small Ships 배의 텍스처. 설치된 Small Ships의 참나무 그림을 틀로 삼고,
+ * 모드 나무로 지었거나 칠한 Small Ships 배의 텍스처. 설치된 Small Ships의 참나무 그림을 틀로 삼고,
  * 나무로 칠해진 칸만 그 모드의 판자 텍스처에서 가져온 색으로 바꾼다. 픽셀 하나하나를 바꾸므로 흐려지지 않는다.
  */
 public final class ShipTextures {
-    private static final Map<Item, ResourceLocation> CACHE = new HashMap<>();
+    private static final Map<Object, ResourceLocation> CACHE = new HashMap<>();
 
     public static ResourceLocation get(Item planks, ResourceLocation original) {
-        return CACHE.computeIfAbsent(planks, p -> {
+        ResourceLocation id = Woods.id(planks);
+        return cached(planks, original, id.getNamespace() + "/" + id.getPath(), () -> pixels(Skins.sprite(planks)));
+    }
+
+    /** 칠한 배. 나뭇결의 밝기는 남기고 색만 바꾼다. */
+    public static ResourceLocation painted(DyeColor paint, ResourceLocation original) {
+        return cached(paint, original, "paint/" + paint.getName(), () -> {
+            List<Integer> out = new ArrayList<>();
+            int rgb = paint.getTextureDiffuseColor();
+            for (int i = 0; i < 6; i++) {
+                float shade = 0.62F + 0.076F * i;
+                int r = (int) ((rgb >> 16 & 255) * shade), g = (int) ((rgb >> 8 & 255) * shade), b = (int) ((rgb & 255) * shade);
+                out.add(0xFF000000 | b << 16 | g << 8 | r);
+            }
+            return out;
+        });
+    }
+
+    private static ResourceLocation cached(Object key, ResourceLocation original, String name, Supplier<List<Integer>> palette) {
+        return CACHE.computeIfAbsent(key, k -> {
             try {
-                return make(p);
+                return make(palette.get(), name);
             } catch (IOException | RuntimeException e) {
-                Shipwright.LOGGER.warn("Could not make a ship texture for {}", Woods.id(p), e);
+                Shipwright.LOGGER.warn("Could not make a ship texture for {}", name, e);
                 return original;
             }
         });
@@ -49,7 +70,7 @@ public final class ShipTextures {
         }
     }
 
-    private static ResourceLocation make(Item planks) throws IOException {
+    private static ResourceLocation make(List<Integer> palette, String path) throws IOException {
         NativeImage sheet = read("oak");
         try (NativeImage other = read("cherry")) {
             // 나무마다 달라지는 칸이 곧 나무로 된 칸이다. 상자나 돛은 어느 나무든 같다.
@@ -64,7 +85,6 @@ public final class ShipTextures {
                     total++;
                 }
             }
-            List<Integer> palette = pixels(Skins.sprite(planks));
             palette.sort((a, b) -> Long.compare(order(a), order(b)));
             // 어두운 순서로 같은 자리에 있는 색끼리 잇는다
             Map<Integer, Integer> swap = new HashMap<>();
@@ -82,8 +102,7 @@ public final class ShipTextures {
                 }
             }
         }
-        ResourceLocation id = Woods.id(planks);
-        ResourceLocation name = Shipwright.id("ship/" + id.getNamespace() + "/" + id.getPath());
+        ResourceLocation name = Shipwright.id("ship/" + path);
         Minecraft.getInstance().getTextureManager().register(name, new DynamicTexture(sheet));
         return name;
     }

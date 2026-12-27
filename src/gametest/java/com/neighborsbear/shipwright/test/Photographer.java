@@ -137,6 +137,11 @@ public final class Photographer {
             Minecraft.getInstance().options.hideGui = true;
             server(level -> level.setDayTime(3500));
         });
+        // -Dshipwright.photos.only=extras 면 새 기능만 찍는다
+        if ("extras".equals(System.getProperty("shipwright.photos.only"))) {
+            extras();
+            return;
+        }
         String[] ships = {"smallships:cog", "shipwright:ship_of_the_line", "shipwright:treasure_ship"};
         String[] woods = {"biomesoplenty:jacaranda_planks", "biomesoplenty:redwood_planks", "biomesoplenty:magic_planks"};
         double[] size = {9, 26, 40};
@@ -195,6 +200,8 @@ public final class Photographer {
             });
             add(5, () -> shoot(name + "_11_ondeck"));
         }
+        // 노 젓는 배와 갑판
+        extras();
         // 건조대 화면
         BlockPos at = new BlockPos(-160, SEA + 1, 0);
         add(60, () -> look(at.getX() + 4, SEA + 5, at.getZ() + 4, at.getX(), SEA + 1, at.getZ()));
@@ -239,6 +246,68 @@ public final class Photographer {
             });
         });
         add(5, () -> shoot("hands_on"));
+    }
+
+    /** 노 젓는 배 짓기, 칠한 배, 갑판에 놓인 것, 내린 닻 */
+    private static void extras() {
+        BlockPos at = new BlockPos(0, SEA + 1, 200);
+        add(60, () -> look(at.getX() + 6, SEA + 5, at.getZ() + 6, at.getX(), SEA + 1, at.getZ()));
+        add(20, () -> server(level -> {
+            level.setBlock(at.below(), Blocks.SPRUCE_PLANKS.defaultBlockState(), 3);
+            level.setBlock(at, Content.BERTH.get().defaultBlockState(), 3);
+            BerthBlockEntity berth = (BerthBlockEntity) level.getBlockEntity(at);
+            FakePlayer builder = builder(level, at);
+            berth.openFor(builder);
+            berth.start(builder, ResourceLocation.parse("shipwright:rowboat"), Items.OAK_PLANKS);
+            work(level, at, 1);
+            work(level, at, 1);
+            work(level, at, 0.6F);
+        }));
+        add(5, () -> {
+            BlockPos spot = ((BerthBlockEntity) Minecraft.getInstance().level.getBlockEntity(at)).spot();
+            look(spot.getX() + 3.5, SEA + 3, spot.getZ() + 4, spot.getX() + 0.5, SEA + 1, spot.getZ() + 0.5);
+        });
+        add(20, () -> {});
+        add(5, () -> shoot("rowboat_building"));
+        double z = 260;
+        add(80, () -> look(5, SEA + 5, z + 6, 0, SEA + 1.5, z));
+        add(40, () -> server(level -> {
+            String[] types = {"smallships:cog", "shipwright:rowboat", "shipwright:ship_of_the_line"};
+            double[] xs = {0, 12, 60};
+            net.minecraft.world.item.DyeColor[] colors = {net.minecraft.world.item.DyeColor.LIGHT_BLUE, null, net.minecraft.world.item.DyeColor.RED};
+            for (int i = 0; i < 3; i++) {
+                Ship ship = com.talhanation.smallships.api.ShipRegistry.get(ResourceLocation.parse(types[i])).summon(level, xs[i], SEA + 1, z);
+                level.addFreshEntity(ship);
+                com.neighborsbear.shipwright.deck.Paint.set(ship, colors[i]);
+                FakePlayer hand = builder(level, BlockPos.containing(xs[i], SEA + 1, z));
+                Object[][] cargo = i == 0 ? new Object[][]{{Items.CHEST, -0.5, 0.5}, {Items.BARREL, -0.5, -0.5}, {Content.ANCHOR.get(), 2.0, 0.0}, {Items.FURNACE, -1.5, -0.5}}
+                        : i == 1 ? new Object[][]{{Items.BARREL, 1.0, 0.0}}
+                        : new Object[][]{{Items.CHEST, 4.0, 1.0}, {Items.CHEST, 4.0, -1.0}, {Items.FURNACE, 5.0, 1.0}, {Items.CRAFTING_TABLE, 5.0, -1.0}, {Items.LANTERN, 3.0, 1.0}, {Items.JUKEBOX, 3.0, -1.0}, {Items.RED_SHULKER_BOX, 6.0, 1.0}, {Items.BREWING_STAND, 6.0, -1.0}, {Content.ANCHOR.get(), 12.0, 0.0}};
+                for (Object[] one : cargo) com.neighborsbear.shipwright.deck.DeckEvents.place(hand, ship, new ItemStack((Item) one[0]), com.neighborsbear.shipwright.deck.Deck.toWorld(ship, (double) one[1], 1, (double) one[2]));
+                Shipwright.LOGGER.info("[photo] {} deck {} of {}", types[i], com.neighborsbear.shipwright.deck.Deck.of(ship).pieces().size(), com.neighborsbear.shipwright.deck.Deck.limit(ship));
+                // 노 젓는 배와 전열함은 닻이 보이게 둔다
+            }
+        }));
+        add(10, () -> server(level -> {
+            for (var block : level.getEntitiesOfClass(com.neighborsbear.shipwright.deck.DeckBlock.class, new AABB(new BlockPos(30, SEA, (int) z)).inflate(80))) {
+                if (block.state().is(Content.WINDLASS)) {
+                    FakePlayer hand = builder(level, block.blockPosition());
+                    hand.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                    block.interact(hand, InteractionHand.MAIN_HAND);
+                }
+            }
+        }));
+        add(5, () -> shoot("cog_deck"));
+        add(30, () -> look(3, SEA + 6, z + 1, 0, SEA + 1.5, z));
+        add(5, () -> shoot("cog_deck_top"));
+        add(30, () -> look(15, SEA + 3, z + 3, 12, SEA + 1, z));
+        add(5, () -> shoot("rowboat_afloat"));
+        add(40, () -> look(82, SEA + 9, z + 20, 60, SEA + 4, z));
+        add(5, () -> shoot("line_painted"));
+        add(30, () -> look(65, SEA + 9, z + 1, 60, SEA + 4, z + 6));
+        add(5, () -> shoot("line_deck"));
+        add(30, () -> look(3, SEA - 9, z + 9, 0, SEA - 11, z + 4));
+        add(5, () -> shoot("anchor_under"));
     }
 
     /** 조타수가 없으면 서버가 돛을 접으므로 화면에서만 편다 */

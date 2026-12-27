@@ -1,0 +1,13 @@
+{
+  "build_time": 1200,
+  "ingredients": [
+    {
+      "tag": "minecraft:planks",
+      "count": 32
+    },
+    {
+      "item": "minecraft:stick",
+      "count": 4
+    }
+  ]
+}

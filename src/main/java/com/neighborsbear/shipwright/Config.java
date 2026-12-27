@@ -14,6 +14,7 @@ public final class Config {
     public static final ForgeConfigSpec SHIPS;
     public static final SmallShipsConfig.ShipAttributes LINE_ATTRIBUTES;
     public static final SmallShipsConfig.ShipAttributes TREASURE_ATTRIBUTES;
+    public static final SmallShipsConfig.ShipAttributes ROWBOAT_ATTRIBUTES;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -26,6 +27,7 @@ public final class Config {
         s.push("Ships");
         LINE_ATTRIBUTES = SmallShipsConfig.defineAttributes(s, "shipwrightShipOfTheLine", 1400.0D, 28.0D, 0.1D, 3.0D, 0.008D, 0.40D);
         TREASURE_ATTRIBUTES = SmallShipsConfig.defineAttributes(s, "shipwrightTreasureShip", 2200.0D, 24.0D, 0.1D, 2.0D, 0.006D, 0.25D);
+        ROWBOAT_ATTRIBUTES = SmallShipsConfig.defineAttributes(s, "shipwrightRowboat", 60.0D, 16.0D, 0.1D, 5.0D, 0.03D, 1.2D);
         s.pop();
         SHIPS = s.build();
     }

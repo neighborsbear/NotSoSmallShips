@@ -52,10 +52,15 @@ public record StagePlan(List<StageWork> stages) {
             split(key, in.amount(), planks, sharesOf(in, planks), needs);
         }
 
+        // 돛이 없는 배는 돛대도 세우지 않는다. 그 몫의 나무는 갑판과 노에 들어간다.
+        if (needs.get(Stage.RIGGING).isEmpty()) {
+            for (Need need : needs.get(Stage.MAST)) needs.get(Stage.DECK).add(need);
+            needs.get(Stage.MAST).clear();
+        }
+
+        // 재료가 하나도 없는 단계는 건너뛴다
         List<StageWork> stages = new ArrayList<>();
         for (Stage stage : Stage.values()) {
-            // 재료가 없는 단계는 바로 넘어가지 않게 판자 하나라도 받는다
-            if (needs.get(stage).isEmpty()) needs.get(stage).add(new Need(Need.PLANKS, 1));
             stages.add(new StageWork(List.copyOf(needs.get(stage))));
         }
         return new StagePlan(List.copyOf(stages));

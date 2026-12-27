@@ -373,7 +373,9 @@ public final class HullMesh {
     /* ---------- 그리기 ---------- */
 
     /** 재질마다 쓸 무늬. 나무 종류와 돛 색에 따라 바뀐다. */
-    public record Skin(TextureAtlasSprite planks, TextureAtlasSprite log, TextureAtlasSprite stripped, TextureAtlasSprite dark, TextureAtlasSprite glass, TextureAtlasSprite port, TextureAtlasSprite rope, TextureAtlasSprite sail) {
+    /** hull과 paint는 외판의 무늬와 색. 칠하지 않았으면 판자 무늬와 흰색(-1)이다. */
+    public record Skin(TextureAtlasSprite planks, TextureAtlasSprite log, TextureAtlasSprite stripped, TextureAtlasSprite dark, TextureAtlasSprite glass, TextureAtlasSprite port, TextureAtlasSprite rope, TextureAtlasSprite sail,
+                       TextureAtlasSprite hull, int paint) {
         TextureAtlasSprite of(Mat m) {
             return switch (m) {
                 case PLANKS -> planks;
@@ -397,7 +399,7 @@ public final class HullMesh {
                 if (sailState < 0 || (sailState == 0) != (q.sail == 5) || q.sail != 5 && q.sail > sailState) continue;
                 if (torn && q.sail != 5 && (n * 7919) % 5 == 0) continue;
             }
-            put(pose, out, q, skin.of(q.mat), light);
+            put(pose, out, q, skin, light);
         }
     }
 
@@ -414,15 +416,18 @@ public final class HullMesh {
             }
             // 짓는 동안 돛은 접어 둔다
             if (q.sail != 0 && q.sail != 5) continue;
-            put(pose, out, q, skin.of(q.mat), light);
+            put(pose, out, q, skin, light);
         }
     }
 
-    private static void put(PoseStack.Pose pose, VertexConsumer out, Quad q, TextureAtlasSprite sprite, int light) {
+    private static void put(PoseStack.Pose pose, VertexConsumer out, Quad q, Skin skin, int light) {
+        boolean painted = q.mat == Mat.PLANKS && q.stage == Stage.PLANKING;
+        TextureAtlasSprite sprite = painted ? skin.hull : skin.of(q.mat);
+        int color = painted ? skin.paint : -1;
         float[] p = q.xyz;
         for (int c = 0; c < 4; c++) {
             float u = c == 0 || c == 3 ? q.u0 : q.u1, v = c < 2 ? q.v0 : q.v1;
-            out.addVertex(pose, p[c * 3], p[c * 3 + 1], p[c * 3 + 2]).setColor(255, 255, 255, 255)
+            out.addVertex(pose, p[c * 3], p[c * 3 + 1], p[c * 3 + 2]).setColor(color)
                     .setUv(sprite.getU(u), sprite.getV(v)).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
                     .setNormal(pose, q.nx, q.ny, q.nz);
         }
