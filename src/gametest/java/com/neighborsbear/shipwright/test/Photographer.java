@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import com.neighborsbear.shipwright.Content;
 import com.neighborsbear.shipwright.Shipwright;
 import com.neighborsbear.shipwright.build.BerthBlockEntity;
+import com.neighborsbear.shipwright.build.BuildSite;
 import com.neighborsbear.shipwright.build.Need;
 import com.neighborsbear.shipwright.build.Stage;
 import com.neighborsbear.shipwright.ship.GiantShip;
@@ -168,7 +169,7 @@ public final class Photographer {
                 add(5, () -> server(level -> work(level, at, 1)));
             }
             add(8, () -> shoot(name + "_6_done"));
-            add(150, () -> server(level -> ((BerthBlockEntity) level.getBlockEntity(at)).swing(builder(level, at), new ItemStack(Content.MALLET.get()), InteractionHand.MAIN_HAND)));
+            add(150, () -> server(level -> ((BerthBlockEntity) level.getBlockEntity(at)).strike(builder(level, at), new ItemStack(Content.MALLET.get()), InteractionHand.MAIN_HAND)));
             add(5, () -> shoot(name + "_7_afloat"));
             if (s == 0) continue;
             add(30, () -> server(level -> {
@@ -218,6 +219,26 @@ public final class Photographer {
             work(level, at, 0.4F);
         }));
         add(5, () -> shoot("berth_building"));
+        // 재료를 들고 짓는 자리를 바라볼 때의 화면
+        add(30, () -> {
+            Minecraft.getInstance().setScreen(null);
+            Minecraft.getInstance().options.hideGui = false;
+            server(level -> {
+                ServerPlayer player = level.getServer().getPlayerList().getPlayers().get(0);
+                player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.OAK_PLANKS, 64));
+                var sites = level.getEntitiesOfClass(BuildSite.class, new AABB(at).inflate(60));
+                Shipwright.LOGGER.info("[photo] sites {}", sites.size());
+                sites.sort(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(at.getCenter())));
+                Vec3 target = sites.get(0).getBoundingBox().getCenter();
+                Vec3 from = target.add(-7, 4, 7);
+                player.setGameMode(GameType.CREATIVE);
+                player.getAbilities().flying = true;
+                player.onUpdateAbilities();
+                Vec3 d = target.subtract(from).add(0, -1.62, 0);
+                player.teleportTo(level, from.x, from.y, from.z, (float) Math.toDegrees(Math.atan2(-d.x, d.z)), (float) -Math.toDegrees(Math.atan2(d.y, d.horizontalDistance())));
+            });
+        });
+        add(5, () -> shoot("hands_on"));
     }
 
     /** 조타수가 없으면 서버가 돛을 접으므로 화면에서만 편다 */
@@ -241,11 +262,18 @@ public final class Photographer {
         FakePlayer player = builder(level, at);
         int stage = berth.stageIndex();
         if (berth.isFinished()) return;
-        for (Need need : berth.plan().get(Stage.byIndex(stage)).needs()) {
-            for (int left = need.count(); left > 0; left -= 64) berth.deliver(player, new ItemStack(need.icon(berth.wood()), 64), 64);
+        int count = berth.layout().count(Stage.byIndex(stage));
+        // 절반쯤 지은 모습: 앞쪽 자리는 다 짓고, 그다음 자리는 짓는 중이고, 나머지는 비워 둔다
+        for (int site = 0; site < count && berth.stageIndex() == stage; site++) {
+            if (until < 1 && site > count * until) break;
+            for (Need need : berth.plan().get(Stage.byIndex(stage)).needs()) {
+                for (int click = 0; click < 20 && berth.stageIndex() == stage; click++) {
+                    ItemStack stack = new ItemStack(need.icon(berth.wood()), 64);
+                    if (!berth.accepts(site, stack) || until < 1 && site + 1 > count * until && click == 2) break;
+                    berth.build(player, site, stack, until >= 1);
+                }
+            }
         }
-        ItemStack mallet = new ItemStack(Content.MALLET.get());
-        while (berth.stageIndex() == stage && !berth.isFinished() && (until >= 1 || berth.stageProgress() < until)) berth.swing(player, mallet, InteractionHand.MAIN_HAND);
     }
 
     private Photographer() {

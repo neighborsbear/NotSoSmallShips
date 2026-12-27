@@ -43,7 +43,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/** 건조 중인 배 하나의 상태. 재료는 단계마다 쌓이고, 넣은 만큼만 망치질로 진행된다. */
+/** 건조 중인 배 하나의 상태. 배를 여러 자리로 나누고, 자리마다 재료를 붙여 짓는다. */
 public class BerthBlockEntity extends BlockEntity {
     public static final String BUILDER_TAG = "shipwright:builder";
     public static final int LAUNCH_TICKS = 80;
@@ -54,8 +54,9 @@ public class BerthBlockEntity extends BlockEntity {
     @Nullable private UUID builder;
     @Nullable private StagePlan plan;
     private int stage;
-    private int work;
-    private int[] delivered = new int[0];
+    /** 지금 단계에서 자리마다 넣은 재료. [자리 * 재료 수 + 재료] */
+    private int[] filled = new int[0];
+    @Nullable private SiteLayout layout;
     /** 0이면 진수 전. 진수를 시작하면 LAUNCH_TICKS에서 줄어든다. */
     private int launching;
 
@@ -108,8 +109,42 @@ public class BerthBlockEntity extends BlockEntity {
         return stage;
     }
 
+    @Nullable
+    public SiteLayout layout() {
+        if (layout == null && isBuilding() && level != null && shipType() != null) layout = SiteLayout.of(WaterSpawnFinder.getHull(level, shipType()));
+        return layout;
+    }
+
+    private Stage now() {
+        return Stage.byIndex(stage);
+    }
+
+    /** 지금 단계에 넣은 재료의 합계 */
     public int delivered(int need) {
-        return need < delivered.length ? delivered[need] : 0;
+        int sum = 0, kinds = plan.get(now()).needs().size();
+        for (int i = need; i < filled.length; i += kinds) sum += filled[i];
+        return sum;
+    }
+
+    public int siteNeed(int site, int need) {
+        SiteLayout l = layout();
+        return l == null ? 0 : l.share(now(), site, plan.get(now()).needs().get(need).count());
+    }
+
+    public int siteFilled(int site, int need) {
+        int i = site * plan.get(now()).needs().size() + need;
+        return i < filled.length ? filled[i] : 0;
+    }
+
+    /** 자리 하나가 지어진 정도 0..1. 재료를 못 받는 자리는 다 지어진 것으로 본다. */
+    public float siteProgress(int site) {
+        if (!isBuilding() || isFinished()) return 1;
+        int want = 0, have = 0;
+        for (int i = 0; i < plan.get(now()).needs().size(); i++) {
+            want += siteNeed(site, i);
+            have += siteFilled(site, i);
+        }
+        return want == 0 ? 1 : have / (float) want;
     }
 
     public float yaw() {
@@ -119,7 +154,13 @@ public class BerthBlockEntity extends BlockEntity {
     /** 지금 단계의 진행도 0..1 */
     public float stageProgress() {
         if (!isBuilding() || isFinished()) return 1;
-        return Math.min(1, work / (float) plan.get(Stage.byIndex(stage)).swings());
+        int want = 0, have = 0;
+        List<Need> needs = plan.get(now()).needs();
+        for (int i = 0; i < needs.size(); i++) {
+            want += needs.get(i).count();
+            have += delivered(i);
+        }
+        return want == 0 ? 1 : have / (float) want;
     }
 
     /** 진수로 내려간 정도 0..1 */
@@ -156,6 +197,7 @@ public class BerthBlockEntity extends BlockEntity {
         spot = found;
         builder = player.getUUID();
         plan = StagePlan.of(type);
+        layout = null;
         stage = 0;
         launching = 0;
         beginStage();
@@ -172,18 +214,13 @@ public class BerthBlockEntity extends BlockEntity {
         sync();
     }
 
-    /** 건조를 그만두면 이번 단계에서 아직 쓰지 않은 재료는 모두, 이미 지은 부분은 절반을 돌려준다. */
+    /** 건조를 그만두면 이번 단계에 넣은 재료는 모두, 이미 끝낸 단계는 절반을 돌려준다. */
     public void dropMaterials() {
         if (!isBuilding() || level == null || level.isClientSide() || isLaunching()) return;
         for (int s = 0; s < Math.min(stage + 1, Stage.values().length); s++) {
             List<Need> needs = plan.get(Stage.byIndex(s)).needs();
             for (int n = 0; n < needs.size(); n++) {
-                int amount;
-                if (s < stage) amount = needs.get(n).count() / 2;
-                else {
-                    int used = Math.min(delivered[n], (int) Math.ceil(needs.get(n).count() * stageProgress()));
-                    amount = delivered[n] - used + used / 2;
-                }
+                int amount = s < stage ? needs.get(n).count() / 2 : delivered(n);
                 while (amount > 0) {
                     ItemStack out = new ItemStack(needs.get(n).icon(wood));
                     int size = Math.min(amount, out.getMaxStackSize());
@@ -221,87 +258,120 @@ public class BerthBlockEntity extends BlockEntity {
     /* ---------- 짓기 ---------- */
 
     private void beginStage() {
-        work = 0;
-        delivered = stage < Stage.values().length ? new int[plan.get(Stage.byIndex(stage)).needs().size()] : new int[0];
+        filled = isFinished() || layout() == null ? new int[0] : new int[layout.count(now()) * plan.get(now()).needs().size()];
+        spawnSites();
     }
 
-    public boolean accepts(ItemStack stack) {
-        if (!isBuilding() || isFinished()) return false;
-        List<Need> needs = plan.get(Stage.byIndex(stage)).needs();
-        for (int i = 0; i < needs.size(); i++) {
-            if (delivered(i) < needs.get(i).count() && needs.get(i).matches(stack, wood)) return true;
+    /** 아직 비어 있는 자리마다 손이 닿는 상자를 놓는다. 청크를 다시 불러왔을 때도 여기서 되살린다. */
+    private void spawnSites() {
+        if (!(level instanceof ServerLevel server) || !isBuilding() || isFinished() || layout() == null) return;
+        LongReach.track(this);
+        double angle = Math.toRadians(-yaw() - 90), cos = Math.cos(angle), sin = Math.sin(angle);
+        AABB area = new AABB(spot).inflate(layout.bow() + 4, 24, layout.bow() + 4);
+        Set<Integer> present = new HashSet<>();
+        for (BuildSite site : server.getEntitiesOfClass(BuildSite.class, area)) if (site.berth() == this && site.isOpen()) present.add(site.index());
+        for (int i = 0; i < layout.count(now()); i++) {
+            if (present.contains(i) || siteProgress(i) >= 1) continue;
+            SiteLayout.Box box = layout.box(now(), i);
+            double x = spot.getX() + 0.5 + box.v() * cos + box.h() * sin, z = spot.getZ() + 0.5 + box.h() * cos - box.v() * sin;
+            if (!server.isPositionEntityTicking(BlockPos.containing(x, spot.getY(), z))) continue;
+            BuildSite site = BuildSite.create(server, worldPosition, stage, i, box);
+            site.setPos(x, spot.getY() + 1.0 + box.y(), z);
+            server.addFreshEntity(site);
         }
+    }
+
+    /** 지금 단계의 어느 자리든 이 재료를 받는지 */
+    public boolean accepts(ItemStack stack) {
+        if (!isBuilding() || isFinished() || layout() == null) return false;
+        for (int i = 0; i < layout.count(now()); i++) if (accepts(i, stack)) return true;
         return false;
     }
 
-    public void deliver(ServerPlayer player, ItemStack stack, int amount) {
-        List<Need> needs = plan.get(Stage.byIndex(stage)).needs();
-        for (int i = 0; i < needs.size() && amount > 0; i++) {
-            if (!needs.get(i).matches(stack, wood)) continue;
-            int take = Math.min(Math.min(amount, stack.getCount()), needs.get(i).count() - delivered[i]);
-            if (take <= 0) continue;
-            delivered[i] += take;
-            amount -= take;
-            player.displayClientMessage(Component.translatable("message.shipwright.delivered", stack.getHoverName(), delivered[i], needs.get(i).count()), true);
-            stack.consume(take, player);
-        }
-        level.playSound(null, worldPosition, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.8F, 1.1F);
-        sync();
+    public boolean accepts(int site, ItemStack stack) {
+        if (!isBuilding() || isFinished() || stack.isEmpty()) return false;
+        List<Need> needs = plan.get(now()).needs();
+        for (int i = 0; i < needs.size(); i++) if (siteFilled(site, i) < siteNeed(site, i) && needs.get(i).matches(stack, wood)) return true;
+        return false;
     }
 
-    /** 넣은 재료로 할 수 있는 망치질 횟수 */
-    private int allowedWork() {
-        StagePlan.StageWork now = plan.get(Stage.byIndex(stage));
-        float share = 1;
-        for (int i = 0; i < now.needs().size(); i++) share = Math.min(share, delivered[i] / (float) now.needs().get(i).count());
-        return (int) Math.floor(now.swings() * share);
-    }
-
-    public void swing(ServerPlayer player, ItemStack mallet, InteractionHand hand) {
-        if (isLaunching()) return;
-        player.getCooldowns().addCooldown(mallet.getItem(), Config.MALLET_COOLDOWN.get());
-        if (isFinished()) {
-            launch(player);
-            return;
-        }
-        if (work >= allowedWork()) {
-            player.displayClientMessage(Component.translatable("message.shipwright.need_materials", missing()), true);
-            level.playSound(null, worldPosition, SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 0.5F, 0.6F);
-            return;
-        }
-        work++;
-        mallet.hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
-        level.playSound(null, worldPosition, SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 1.0F, 0.9F + level.random.nextFloat() * 0.3F);
+    /** 자리 하나에 재료를 붙인다. 네 번이면 한 자리가 채워지고, 웅크리면 한 번에 채운다. */
+    public void build(ServerPlayer player, int site, ItemStack stack, boolean all) {
+        int took = put(site, stack, all, player);
+        if (took == 0) return;
+        SiteLayout.Box box = layout.box(now(), site);
+        double angle = Math.toRadians(-yaw() - 90);
+        double x = spot.getX() + 0.5 + box.v() * Math.cos(angle) + box.h() * Math.sin(angle), z = spot.getZ() + 0.5 + box.h() * Math.cos(angle) - box.v() * Math.sin(angle);
+        double y = spot.getY() + 1.0 + box.y() + box.height() / 2;
         if (level instanceof ServerLevel server) {
-            server.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Block.byItem(wood).defaultBlockState()),
-                    worldPosition.getX() + 0.5, worldPosition.getY() + 1.1, worldPosition.getZ() + 0.5, 4, 0.2, 0.1, 0.2, 0);
+            server.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Block.byItem(wood).defaultBlockState()), x, y, z, 12, box.width() / 3, 0.4, box.width() / 3, 0);
+            server.playSound(null, x, y, z, stage == Stage.RIGGING.ordinal() ? SoundEvents.WOOL_PLACE : SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1.2F, 0.85F + level.random.nextFloat() * 0.3F);
         }
-        StagePlan.StageWork now = plan.get(Stage.byIndex(stage));
-        if (work >= now.swings()) {
-            Component done = Stage.byIndex(stage).title();
-            stage++;
-            beginStage();
-            level.playSound(null, worldPosition, SoundEvents.ANVIL_USE, SoundSource.BLOCKS, 0.6F, 1.4F);
-            player.displayClientMessage(isFinished() ? Component.translatable("message.shipwright.ready")
-                    : Component.translatable("message.shipwright.stage_done", done, Stage.byIndex(stage).title()), true);
-        } else {
-            player.displayClientMessage(Component.translatable("message.shipwright.progress", Stage.byIndex(stage).title(), work * 100 / now.swings()), true);
-        }
+        finishStage(player);
         sync();
     }
 
-    private Component missing() {
-        List<Need> needs = plan.get(Stage.byIndex(stage)).needs();
+    /** 건조대에 직접 넣으면 비어 있는 자리부터 차례로 채운다 */
+    public void deliver(ServerPlayer player, ItemStack stack) {
+        int took = 0;
+        for (int i = 0; i < layout().count(now()) && !stack.isEmpty(); i++) took += put(i, stack, true, player);
+        if (took == 0) return;
+        level.playSound(null, worldPosition, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.8F, 1.1F);
+        finishStage(player);
+        sync();
+    }
+
+    private int put(int site, ItemStack stack, boolean all, ServerPlayer player) {
+        List<Need> needs = plan.get(now()).needs();
+        int size = layout().count(now()) * needs.size();
+        if (filled.length != size) filled = java.util.Arrays.copyOf(filled, size);
+        for (int i = 0; i < needs.size(); i++) {
+            int want = siteNeed(site, i), left = want - siteFilled(site, i);
+            if (left <= 0 || !needs.get(i).matches(stack, wood)) continue;
+            int take = Math.min(Math.min(stack.getCount(), left), all ? left : (want + 3) / 4);
+            filled[site * needs.size() + i] += take;
+            stack.consume(take, player);
+            return take;
+        }
+        return 0;
+    }
+
+    private void finishStage(ServerPlayer player) {
+        if (stageProgress() < 1) return;
+        Component done = now().title();
+        stage++;
+        beginStage();
+        level.playSound(null, worldPosition, SoundEvents.ANVIL_USE, SoundSource.BLOCKS, 0.6F, 1.4F);
+        player.displayClientMessage(isFinished() ? Component.translatable("message.shipwright.ready")
+                : Component.translatable("message.shipwright.stage_done", done, now().title()), true);
+    }
+
+    /** 맞지 않는 것을 들고 눌렀을 때 무엇이 필요한지 알려 준다 */
+    public void explain(ServerPlayer player, int site) {
+        List<Need> needs = plan.get(now()).needs();
         var text = Component.empty();
         boolean first = true;
         for (int i = 0; i < needs.size(); i++) {
-            int left = needs.get(i).count() - delivered[i];
+            int left = siteNeed(site, i) - siteFilled(site, i);
             if (left <= 0) continue;
             if (!first) text.append(", ");
             text.append(needs.get(i).icon(wood).getDescription()).append(" " + left);
             first = false;
         }
-        return text;
+        player.displayClientMessage(Component.translatable("message.shipwright.need_materials", text), true);
+    }
+
+    /** 다 지은 배의 받침을 나무망치로 쳐서 물에 띄운다 */
+    public void strike(ServerPlayer player, ItemStack mallet, InteractionHand hand) {
+        if (isLaunching()) return;
+        player.getCooldowns().addCooldown(mallet.getItem(), 10);
+        level.playSound(null, worldPosition, SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 1.0F, 0.9F);
+        if (!isFinished()) {
+            player.displayClientMessage(Component.translatable("message.shipwright.progress", now().title(), (int) (stageProgress() * 100)), true);
+            return;
+        }
+        mallet.hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
+        launch(player);
     }
 
     /* ---------- 진수 ---------- */
@@ -324,7 +394,10 @@ public class BerthBlockEntity extends BlockEntity {
     }
 
     public static void tick(Level level, BlockPos pos, BlockState state, BerthBlockEntity berth) {
-        if (berth.launching <= 0) return;
+        if (berth.launching <= 0) {
+            if (!level.isClientSide() && berth.isBuilding() && level.getGameTime() % 20 == 0) berth.spawnSites();
+            return;
+        }
         if (level.isClientSide()) {
             if (berth.launching > 1) berth.launching--;
             return;
@@ -383,14 +456,12 @@ public class BerthBlockEntity extends BlockEntity {
         tag.put("Spot", NbtUtils.writeBlockPos(spot));
         if (builder != null) tag.putUUID("Builder", builder);
         tag.putInt("Stage", stage);
-        tag.putInt("Work", work);
-        tag.putIntArray("Delivered", delivered);
+        tag.putIntArray("Filled", filled);
         tag.putInt("Launching", launching);
         // 계획은 시작할 때 정해진다. 도중에 데이터팩이 바뀌어도 짓던 배는 그대로 간다.
         CompoundTag planTag = new CompoundTag();
         for (Stage s : Stage.values()) {
             CompoundTag one = new CompoundTag();
-            one.putInt("Swings", plan.get(s).swings());
             CompoundTag needs = new CompoundTag();
             List<Need> list = plan.get(s).needs();
             for (int i = 0; i < list.size(); i++) {
@@ -408,6 +479,7 @@ public class BerthBlockEntity extends BlockEntity {
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
+        layout = null;
         shipId = tag.contains("Ship") ? ResourceLocation.tryParse(tag.getString("Ship")) : null;
         if (shipId == null) {
             plan = null;
@@ -419,7 +491,6 @@ public class BerthBlockEntity extends BlockEntity {
         spot = NbtUtils.readBlockPos(tag, "Spot").orElse(null);
         builder = tag.hasUUID("Builder") ? tag.getUUID("Builder") : null;
         stage = tag.getInt("Stage");
-        work = tag.getInt("Work");
         launching = tag.getInt("Launching");
         CompoundTag planTag = tag.getCompound("Plan");
         java.util.ArrayList<StagePlan.StageWork> stages = new java.util.ArrayList<>();
@@ -431,11 +502,10 @@ public class BerthBlockEntity extends BlockEntity {
                 CompoundTag need = needs.getCompound("" + i);
                 list.add(new Need(need.getString("Key"), Math.max(1, need.getInt("Count"))));
             }
-            stages.add(new StagePlan.StageWork(List.copyOf(list), Math.max(1, one.getInt("Swings"))));
+            stages.add(new StagePlan.StageWork(List.copyOf(list)));
         }
         plan = new StagePlan(List.copyOf(stages));
-        int size = stage < Stage.values().length ? plan.get(Stage.byIndex(stage)).needs().size() : 0;
-        delivered = java.util.Arrays.copyOf(tag.getIntArray("Delivered"), size);
+        filled = tag.getIntArray("Filled");
     }
 
     @Override

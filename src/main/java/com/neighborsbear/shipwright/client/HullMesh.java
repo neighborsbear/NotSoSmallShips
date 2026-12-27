@@ -2,6 +2,7 @@ package com.neighborsbear.shipwright.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.neighborsbear.shipwright.build.SiteLayout;
 import com.neighborsbear.shipwright.build.Stage;
 import com.neighborsbear.shipwright.ship.HullDesign;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -162,7 +163,7 @@ public final class HullMesh {
 
     private float orderOf(int kind, int i, int j) {
         float along = Mth.clamp((vOf(i) + d.length / 2) / d.length, 0, 1);
-        if (kind == PLANK) return Mth.clamp((yOf(j) + d.draft) / (d.sternDeck + d.draft), 0, 1) * 0.9F + along * 0.1F;
+        if (kind == PLANK) return Mth.clamp((yOf(j) + d.draft) / (d.deckAt(vOf(i)) + d.draft + 0.5F), 0, 0.99F);
         return along;
     }
 
@@ -257,7 +258,7 @@ public final class HullMesh {
         // 이물 사장과 앞쪽 버팀줄
         HullDesign.Mast front = d.masts.get(0);
         float bow = d.length / 2, len = d.length * 0.17F;
-        rope(out, bow - 2.5F, d.foreDeck + 0.3F, 0, bow + len, d.foreDeck + len * 0.45F, 0, 0.35F, Mat.STRIPPED, Stage.MAST, 0.9F);
+        rope(out, bow - 2.5F, d.foreDeck + 0.3F, 0, bow + len, d.foreDeck + len * 0.45F, 0, 0.35F, Mat.STRIPPED, Stage.MAST, 0.85F);
         rope(out, bow + len - 0.5F, d.foreDeck + len * 0.43F, 0, front.v(), front.top() - 1, 0, 0.09F, Mat.ROPE, Stage.RIGGING, 0.1F);
         for (int m = 0; m + 1 < d.masts.size(); m++) {
             HullDesign.Mast a = d.masts.get(m), b = d.masts.get(m + 1);
@@ -400,10 +401,17 @@ public final class HullMesh {
         }
     }
 
-    public void renderBuilding(PoseStack.Pose pose, VertexConsumer out, Skin skin, int light, int stage, float progress) {
+    /** @param sites 지금 단계에서 자리마다 지어진 정도 */
+    public void renderBuilding(PoseStack.Pose pose, VertexConsumer out, Skin skin, int light, int stage, float[] sites, SiteLayout layout) {
+        boolean inOrder = stage == Stage.PLANKING.ordinal() || stage >= Stage.MAST.ordinal();
         for (Quad q : building) {
             int s = q.stage.ordinal();
-            if (s > stage || s == stage && q.order > progress) continue;
+            if (s > stage) continue;
+            if (s == stage) {
+                float v = (q.xyz[0] + q.xyz[6]) / 2, h = (q.xyz[2] + q.xyz[8]) / 2;
+                // 외판은 아래에서 위로, 돛대와 돛은 정해진 순서로, 나머지는 앞뒤로 자란다
+                if ((inOrder ? Math.min(q.order, 0.99F) : layout.along(v)) >= sites[layout.siteAt(q.stage, v, h)]) continue;
+            }
             // 짓는 동안 돛은 접어 둔다
             if (q.sail != 0 && q.sail != 5) continue;
             put(pose, out, q, skin.of(q.mat), light);

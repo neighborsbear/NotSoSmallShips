@@ -4,6 +4,7 @@ import com.neighborsbear.shipwright.Content;
 import com.neighborsbear.shipwright.Shipwright;
 import com.neighborsbear.shipwright.net.Payloads;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.NoopRenderer;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -23,6 +24,7 @@ public final class ClientSetup {
     public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(Content.SHIP_OF_THE_LINE.get(), GiantShipRenderer::new);
         event.registerEntityRenderer(Content.TREASURE_SHIP.get(), GiantShipRenderer::new);
+        event.registerEntityRenderer(Content.BUILD_SITE.get(), NoopRenderer::new);
         event.registerBlockEntityRenderer(Content.BERTH_ENTITY.get(), BerthRenderer::new);
     }
 

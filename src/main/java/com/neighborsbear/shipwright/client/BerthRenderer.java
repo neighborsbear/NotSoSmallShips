@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import com.neighborsbear.shipwright.build.BerthBlockEntity;
+import com.neighborsbear.shipwright.build.SiteLayout;
 import com.neighborsbear.shipwright.build.Stage;
 import com.neighborsbear.shipwright.build.Woods;
 import com.neighborsbear.shipwright.ship.GiantShip;
@@ -42,18 +43,12 @@ public class BerthRenderer implements BlockEntityRenderer<BerthBlockEntity> {
         Ship ship = dummy(berth, type);
         if (ship == null) return;
 
-        float keel = 0, bow = 1, stern = -1, half = 0.5F, deck = 1;
-        for (ShipPartEntity.Definition part : ship.getParts()) {
-            if (part.mast()) continue;
-            keel = Math.min(keel, part.y());
-            bow = Math.max(bow, part.v() + part.width() / 2);
-            stern = Math.min(stern, part.v() - part.width() / 2);
-            half = Math.max(half, Math.abs(part.h()) + part.width() / 2);
-            deck = Math.max(deck, part.y() + part.height());
-        }
+        SiteLayout layout = berth.layout();
+        if (layout == null) return;
+        float keel = layout.keel(), bow = layout.bow(), stern = layout.stern(), half = layout.half(), deck = layout.deck();
         // 받침대 위에서는 용골이 물 위에 나와 있고, 진수하면 물로 내려간다
         float launch = berth.launchProgress(partial);
-        float lift = (-keel + 0.6F) * (1 - launch * launch * (3 - 2 * launch));
+        float lift = layout.lift() * (1 - launch * launch * (3 - 2 * launch));
         BlockPos at = berth.getBlockPos();
         int worldLight = LevelRenderer.getLightColor(berth.getLevel(), spot.above(2));
 
@@ -61,6 +56,8 @@ public class BerthRenderer implements BlockEntityRenderer<BerthBlockEntity> {
         pose.translate(spot.getX() + 0.5 - at.getX(), spot.getY() + 1.0 - at.getY(), spot.getZ() + 0.5 - at.getZ());
         int stage = berth.stageIndex();
         float progress = berth.stageProgress();
+        float[] sites = new float[berth.isFinished() ? 0 : layout.count(Stage.byIndex(stage))];
+        for (int i = 0; i < sites.length; i++) sites[i] = berth.siteProgress(i);
 
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-berth.yaw() - 90));
@@ -69,10 +66,10 @@ public class BerthRenderer implements BlockEntityRenderer<BerthBlockEntity> {
         if (!berth.isLaunching()) cradle(pose.last(), blocks, skin, worldLight, stern, bow, half, keel + lift, deck + lift, stage);
         pose.translate(0, lift, 0);
         if (ship instanceof GiantShip giant) {
-            Meshes.get(giant.design()).renderBuilding(pose.last(), blocks, skin, worldLight, stage, progress);
+            Meshes.get(giant.design()).renderBuilding(pose.last(), blocks, skin, worldLight, stage, sites, layout);
             pose.popPose();
         } else {
-            if (stage <= Stage.PLANKING.ordinal()) skeleton(pose.last(), blocks, skin, worldLight, ship, stern, bow, keel, deck, stage, progress);
+            if (stage <= Stage.PLANKING.ordinal()) skeleton(pose.last(), blocks, skin, worldLight, ship, layout, stage, sites);
             pose.popPose();
             if (stage >= Stage.PLANKING.ordinal()) {
                 float bottom = keel - 1, top = ship.getRenderPoseHeight() + mastTop(ship) + 4;
@@ -93,6 +90,23 @@ public class BerthRenderer implements BlockEntityRenderer<BerthBlockEntity> {
             }
         }
         pose.popPose();
+        marks(berth, layout, pose, buffers);
+    }
+
+    /** 손에 든 재료를 받을 수 있는 자리를 테두리로 보여 준다 */
+    private static void marks(BerthBlockEntity berth, SiteLayout layout, PoseStack pose, MultiBufferSource buffers) {
+        var player = Minecraft.getInstance().player;
+        if (player == null || berth.isFinished() || Minecraft.getInstance().options.hideGui || !berth.accepts(player.getMainHandItem())) return;
+        BlockPos spot = berth.spot(), at = berth.getBlockPos();
+        double angle = Math.toRadians(-berth.yaw() - 90), cos = Math.cos(angle), sin = Math.sin(angle);
+        VertexConsumer lines = buffers.getBuffer(RenderType.lines());
+        for (int i = 0; i < layout.count(Stage.byIndex(berth.stageIndex())); i++) {
+            if (!berth.accepts(i, player.getMainHandItem())) continue;
+            SiteLayout.Box box = layout.box(Stage.byIndex(berth.stageIndex()), i);
+            double x = spot.getX() + 0.5 + box.v() * cos + box.h() * sin - at.getX(), y = spot.getY() + 1 + box.y() - at.getY(), z = spot.getZ() + 0.5 + box.h() * cos - box.v() * sin - at.getZ();
+            double r = box.width() / 2 - 0.06;
+            LevelRenderer.renderLineBox(pose, lines, x - r, y, z - r, x + r, y + box.height(), z + r, 0.95F, 0.8F, 0.45F, 0.8F);
+        }
     }
 
     private static float mastTop(Ship ship) {
@@ -133,25 +147,27 @@ public class BerthRenderer implements BlockEntityRenderer<BerthBlockEntity> {
     }
 
     /** Small Ships의 배는 뼈대가 따로 없어서 충돌 상자의 크기에 맞춰 용골과 늑골을 그린다. */
-    private static void skeleton(PoseStack.Pose pose, VertexConsumer out, HullMesh.Skin skin, int light, Ship ship, float stern, float bow, float keel, float deck, int stage, float progress) {
-        float end = stage == 0 ? Mth.lerp(progress, stern, bow) : bow;
-        if (end > stern + 0.05F) box(pose, out, skin.log(), light, stern, keel, -0.2F, end, keel + 0.4F, 0.2F);
-        if (stage >= 1) {
-            float ribs = stage == 1 ? progress : 1;
-            for (float v = stern + 0.6F; v < Mth.lerp(ribs, stern, bow) - 0.3F; v += 1.1F) {
-                float half = 0;
-                for (ShipPartEntity.Definition part : ship.getParts()) {
-                    if (!part.mast() && Math.abs(part.v() - v) <= part.width() / 2 + 0.01F) half = Math.max(half, Math.abs(part.h()) + part.width() / 2);
-                }
-                half = Math.max(0.35F, half * 0.72F);
-                float mid = Mth.lerp(0.35F, keel, deck - 0.6F), top = Math.max(mid + 0.4F, deck - 0.6F);
-                for (int side = -1; side <= 1; side += 2) {
-                    float inner = side * half * 0.6F, outer = side * half;
-                    box(pose, out, skin.stripped(), light, v - 0.12F, keel + 0.3F, Math.min(0, inner), v + 0.12F, keel + 0.55F, Math.max(0, inner));
-                    box(pose, out, skin.stripped(), light, v - 0.12F, keel + 0.3F, inner - 0.12F, v + 0.12F, mid, inner + 0.12F);
-                    box(pose, out, skin.stripped(), light, v - 0.12F, mid - 0.24F, Math.min(inner, outer), v + 0.12F, mid, Math.max(inner, outer));
-                    box(pose, out, skin.stripped(), light, v - 0.12F, mid - 0.24F, outer - 0.12F, v + 0.12F, top, outer + 0.12F);
-                }
+    private static void skeleton(PoseStack.Pose pose, VertexConsumer out, HullMesh.Skin skin, int light, Ship ship, SiteLayout layout, int stage, float[] sites) {
+        float stern = layout.stern(), bow = layout.bow(), keel = layout.keel(), deck = layout.deck(), step = (bow - stern) / layout.sections();
+        for (int i = 0; i < layout.sections(); i++) {
+            float grown = stage == 0 ? sites[i] : 1;
+            box(pose, out, skin.log(), light, stern + step * i, keel, -0.2F, stern + step * (i + grown), keel + 0.4F, 0.2F);
+        }
+        if (stage < 1) return;
+        for (float v = stern + 0.6F; v < bow - 0.3F; v += 1.1F) {
+            if (stage == 1 && layout.along(v) >= sites[layout.siteAt(Stage.FRAME, v, 0)]) continue;
+            float half = 0;
+            for (ShipPartEntity.Definition part : ship.getParts()) {
+                if (!part.mast() && Math.abs(part.v() - v) <= part.width() / 2 + 0.01F) half = Math.max(half, Math.abs(part.h()) + part.width() / 2);
+            }
+            half = Math.max(0.35F, half * 0.72F);
+            float mid = Mth.lerp(0.35F, keel, deck - 0.6F), top = Math.max(mid + 0.4F, deck - 0.6F);
+            for (int side = -1; side <= 1; side += 2) {
+                float inner = side * half * 0.6F, outer = side * half;
+                box(pose, out, skin.stripped(), light, v - 0.12F, keel + 0.3F, Math.min(0, inner), v + 0.12F, keel + 0.55F, Math.max(0, inner));
+                box(pose, out, skin.stripped(), light, v - 0.12F, keel + 0.3F, inner - 0.12F, v + 0.12F, mid, inner + 0.12F);
+                box(pose, out, skin.stripped(), light, v - 0.12F, mid - 0.24F, Math.min(inner, outer), v + 0.12F, mid, Math.max(inner, outer));
+                box(pose, out, skin.stripped(), light, v - 0.12F, mid - 0.24F, outer - 0.12F, v + 0.12F, top, outer + 0.12F);
             }
         }
     }

@@ -2,6 +2,7 @@ package com.neighborsbear.shipwright;
 
 import com.neighborsbear.shipwright.build.BerthBlock;
 import com.neighborsbear.shipwright.build.BerthBlockEntity;
+import com.neighborsbear.shipwright.build.BuildSite;
 import com.neighborsbear.shipwright.ice.IcebreakerBowItem;
 import com.neighborsbear.shipwright.ship.GiantShip;
 import com.talhanation.smallships.api.ShipItems;
@@ -49,6 +50,10 @@ public final class Content {
     public static final DeferredHolder<EntityType<?>, EntityType<GiantShip.TreasureShip>> TREASURE_SHIP = ENTITIES.register(GiantShip.TreasureShip.ID,
             () -> EntityType.Builder.<GiantShip.TreasureShip>of(GiantShip.TreasureShip::new, MobCategory.MISC)
                     .sized(3.5F, 1.25F).clientTrackingRange(24).updateInterval(10).build(GiantShip.TreasureShip.ID));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<BuildSite>> BUILD_SITE = ENTITIES.register("build_site",
+            () -> EntityType.Builder.<BuildSite>of(BuildSite::new, MobCategory.MISC).sized(1, 1).noSave().noSummon().fireImmune()
+                    .clientTrackingRange(8).updateInterval(Integer.MAX_VALUE).build("build_site"));
 
     static {
         TABS.register("main", () -> CreativeModeTab.builder().title(Component.translatable("itemGroup.shipwright"))

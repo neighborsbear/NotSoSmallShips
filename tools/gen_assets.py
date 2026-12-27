@@ -43,23 +43,23 @@ w(A+'blockstates/berth.json',{'variants':{f'facing={d}':{'model':'shipwright:blo
 w(A+'models/item/berth.json',{'parent':'shipwright:block/berth'})
 ko={'itemGroup.shipwright':'Not So Small Ships','item.shipwright.made_of':'재질: %s','block.shipwright.berth':'건조대','item.shipwright.mallet':'조선공의 나무망치','item.shipwright.icebreaker_bow':'쇄빙 선수','item.shipwright.reinforced_icebreaker_bow':'강화 쇄빙 선수',
 'item.shipwright.icebreaker_bow.tooltip':'멈춘 배에 우클릭해 달면 얼음을 깨며 나아갑니다','item.shipwright.reinforced_icebreaker_bow.tooltip':'꽁꽁 언 얼음과 푸른얼음까지 깨며 나아갑니다',
-'entity.shipwright.ship_of_the_line':'전열함','entity.shipwright.treasure_ship':'보물선',
+'entity.shipwright.build_site':'짓는 자리','entity.shipwright.ship_of_the_line':'전열함','entity.shipwright.treasure_ship':'보물선',
 'stage.shipwright.keel':'용골 놓기','stage.shipwright.frame':'늑골 세우기','stage.shipwright.planking':'외판 붙이기','stage.shipwright.deck':'갑판 깔기','stage.shipwright.mast':'돛대 세우기','stage.shipwright.rigging':'돛 달기',
-'message.shipwright.wood_unknown':'아직 구해 본 적 없는 나무입니다','message.shipwright.no_water':'이 배가 들어갈 넓고 깊은 물이 근처에 없습니다','message.shipwright.delivered':'%s %s/%s',
-'message.shipwright.need_materials':'재료가 더 필요합니다: %s','message.shipwright.ready':'배가 완성됐습니다. 나무망치로 받침을 쳐서 진수하세요','message.shipwright.stage_done':'%s 완료. 다음은 %s입니다','message.shipwright.progress':'%s %s%%',
+'message.shipwright.wood_unknown':'아직 구해 본 적 없는 나무입니다','message.shipwright.no_water':'이 배가 들어갈 넓고 깊은 물이 근처에 없습니다',
+'message.shipwright.need_materials':'재료가 더 필요합니다: %s','message.shipwright.ready':'배가 완성됐습니다. 나무망치로 건조대를 쳐서 진수하세요','message.shipwright.stage_done':'%s 완료. 다음은 %s입니다','message.shipwright.progress':'%s %s%%',
 'message.shipwright.launch_blocked':'물 위에 진수할 자리가 없습니다. 주변을 비워 주세요','message.shipwright.bow_already':'이미 달려 있습니다','message.shipwright.bow_moving':'배를 멈춘 뒤에 달 수 있습니다','message.shipwright.bow_installed':'%s 장착 완료',
 'message.shipwright.ice_protected':'이곳의 얼음은 깰 수 없습니다',
-'gui.shipwright.wood':'나무: %s','gui.shipwright.start':'건조 시작','gui.shipwright.cancel':'건조 그만두기','gui.shipwright.cancel_confirm':'지은 부분은 절반만 돌려받음','gui.shipwright.stats':'길이 %s블록 · 좌석 %s · 짐칸 %s · 대포 %s',
+'gui.shipwright.wood':'나무: %s','gui.shipwright.start':'건조 시작','gui.shipwright.cancel':'건조 그만두기','gui.shipwright.cancel_confirm':'끝낸 단계는 절반만 돌려받음','gui.shipwright.stats':'길이 %s블록 · 좌석 %s · 짐칸 %s · 대포 %s',
 'gui.shipwright.done':'완료','gui.shipwright.launching':'진수 중','gui.shipwright.ready':'완성! 나무망치로 진수하세요','gui.shipwright.working':'%s %s%%'}
 en={'itemGroup.shipwright':'Not So Small Ships','item.shipwright.made_of':'Made of %s','block.shipwright.berth':"Shipwright's Berth",'item.shipwright.mallet':"Shipwright's Mallet",'item.shipwright.icebreaker_bow':'Icebreaker Bow','item.shipwright.reinforced_icebreaker_bow':'Reinforced Icebreaker Bow',
 'item.shipwright.icebreaker_bow.tooltip':'Right-click a resting ship to fit it. Breaks ice as she sails','item.shipwright.reinforced_icebreaker_bow.tooltip':'Also breaks packed ice and blue ice',
-'entity.shipwright.ship_of_the_line':'Ship of the Line','entity.shipwright.treasure_ship':'Treasure Ship',
+'entity.shipwright.build_site':'Build Site','entity.shipwright.ship_of_the_line':'Ship of the Line','entity.shipwright.treasure_ship':'Treasure Ship',
 'stage.shipwright.keel':'Lay keel','stage.shipwright.frame':'Raise frames','stage.shipwright.planking':'Plank hull','stage.shipwright.deck':'Lay decks','stage.shipwright.mast':'Step masts','stage.shipwright.rigging':'Rig sails',
-'message.shipwright.wood_unknown':'You have not found this wood yet','message.shipwright.no_water':'No water nearby is wide and deep enough for this ship','message.shipwright.delivered':'%s %s/%s',
+'message.shipwright.wood_unknown':'You have not found this wood yet','message.shipwright.no_water':'No water nearby is wide and deep enough for this ship',
 'message.shipwright.need_materials':'More materials needed: %s','message.shipwright.ready':'The ship is finished. Strike the berth with the mallet to launch her','message.shipwright.stage_done':'%s done. Next: %s','message.shipwright.progress':'%s %s%%',
 'message.shipwright.launch_blocked':'There is no free water to launch into. Clear the area','message.shipwright.bow_already':'Already fitted','message.shipwright.bow_moving':'The ship has to lie still','message.shipwright.bow_installed':'%s fitted',
 'message.shipwright.ice_protected':'The ice here may not be broken',
-'gui.shipwright.wood':'Wood: %s','gui.shipwright.start':'Start building','gui.shipwright.cancel':'Abandon ship','gui.shipwright.cancel_confirm':'Only half of built parts returned','gui.shipwright.stats':'%s blocks · %s seats · %s slots · %s guns',
+'gui.shipwright.wood':'Wood: %s','gui.shipwright.start':'Start building','gui.shipwright.cancel':'Abandon ship','gui.shipwright.cancel_confirm':'Finished stages return only half','gui.shipwright.stats':'%s blocks · %s seats · %s slots · %s guns',
 'gui.shipwright.done':'Done','gui.shipwright.launching':'Launching','gui.shipwright.ready':'Finished! Launch her with the mallet','gui.shipwright.working':'%s %s%%'}
 assert ko.keys()==en.keys()
 for wood,v in WOODS.items():

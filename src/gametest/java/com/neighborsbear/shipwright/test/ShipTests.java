@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import com.neighborsbear.shipwright.Content;
 import com.neighborsbear.shipwright.Shipwright;
 import com.neighborsbear.shipwright.build.BerthBlockEntity;
+import com.neighborsbear.shipwright.build.BuildSite;
 import com.neighborsbear.shipwright.build.Need;
 import com.neighborsbear.shipwright.build.Stage;
 import com.neighborsbear.shipwright.build.StagePlan;
@@ -115,29 +116,34 @@ public class ShipTests {
         for (Stage stage : Stage.values()) {
             helper.assertTrue(berth.stageIndex() == stage.ordinal(), "expected " + stage + " but at " + berth.stageIndex());
             StagePlan.StageWork work = berth.plan().get(stage);
-            ItemStack mallet = new ItemStack(Content.MALLET.get());
-            if (!work.needs().isEmpty()) {
-                berth.swing(player, mallet, InteractionHand.MAIN_HAND);
-                helper.assertTrue(berth.stageProgress() == 0, "worked without materials");
-            }
             helper.assertFalse(berth.accepts(new ItemStack(Blocks.DIRT)), "accepts dirt");
+            int count = berth.layout().count(stage);
+            for (int n = 0; n < work.needs().size(); n++) {
+                int sum = 0;
+                for (int site = 0; site < count; site++) sum += berth.siteNeed(site, n);
+                helper.assertTrue(sum == work.needs().get(n).count(), "sites ask " + sum + " of " + work.needs().get(n).count());
+            }
+            // 짝수 단계는 자리마다 손으로, 홀수 단계는 건조대에 넣어서 짓는다
+            int used = 0;
             for (Need need : work.needs()) {
-                int left = need.count();
-                while (left > 0) {
-                    ItemStack stack = new ItemStack(need.icon(wood), 64);
-                    berth.deliver(player, stack, 64);
-                    int took = 64 - stack.getCount();
-                    helper.assertTrue(took == Math.min(64, left), "took " + took + " of " + left);
-                    left -= took;
+                boolean byHand = stage.ordinal() % 2 == 0;
+                for (int site = 0; site < count && berth.stageIndex() == stage.ordinal(); site++) {
+                    for (int click = 0; click < 200; click++) {
+                        ItemStack stack = new ItemStack(need.icon(wood), 64);
+                        if (berth.stageIndex() != stage.ordinal() || !(byHand ? berth.accepts(site, stack) : berth.accepts(stack))) break;
+                        if (byHand) berth.build(player, site, stack, click % 2 == 1);
+                        else berth.deliver(player, stack);
+                        used += 64 - stack.getCount();
+                        // 한 자리를 짓는 중에 저장했다 불러온다
+                        if (click == 0 && site == 0) berth.loadWithComponents(berth.saveWithoutMetadata(level.registryAccess()), level.registryAccess());
+                    }
                 }
             }
-            // 저장했다 불러와도 그대로인지
-            CompoundTag saved = berth.saveWithoutMetadata(level.registryAccess());
-            berth.loadWithComponents(saved, level.registryAccess());
-            for (int i = 0; i < work.swings(); i++) berth.swing(player, mallet, InteractionHand.MAIN_HAND);
+            int want = work.needs().stream().mapToInt(Need::count).sum();
+            helper.assertTrue(used == want, stage + " used " + used + " of " + want);
         }
         helper.assertTrue(berth.isFinished(), "not finished");
-        berth.swing(player, new ItemStack(Content.MALLET.get()), InteractionHand.MAIN_HAND);
+        berth.strike(player, new ItemStack(Content.MALLET.get()), InteractionHand.MAIN_HAND);
         helper.assertTrue(berth.isLaunching(), "not launching");
         helper.runAfterDelay(BerthBlockEntity.LAUNCH_TICKS + 60, () -> {
             List<Ship> ships = level.getEntitiesOfClass(Ship.class, new AABB(center).inflate(half + 8), s -> true);
@@ -154,6 +160,38 @@ public class ShipTests {
             built.discard();
             helper.succeed();
         });
+    }
+
+    /** 배에 직접 재료를 우클릭해서 짓는다. 자리가 생기고, 채우면 사라지는지 본다. */
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "sites")
+    public static void buildByClickingTheShip(GameTestHelper helper) {
+        BlockPos center = pool(helper, 20, 20, 5, Blocks.WATER.defaultBlockState());
+        ServerLevel level = helper.getLevel();
+        BlockPos at = center.offset(-20, 1, 0);
+        level.setBlock(at, Content.BERTH.get().defaultBlockState(), 3);
+        BerthBlockEntity berth = (BerthBlockEntity) level.getBlockEntity(at);
+        ServerPlayer player = player(helper, at);
+        berth.openFor(player);
+        berth.start(player, ResourceLocation.parse("smallships:cog"), Items.OAK_PLANKS);
+        AABB area = new AABB(center).inflate(24);
+        int sites = berth.layout().count(Stage.KEEL);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(level.getEntitiesOfClass(BuildSite.class, area).size() == sites, "sites not ready"))
+                .thenExecute(() -> {
+                    BuildSite site = level.getEntitiesOfClass(BuildSite.class, area).get(0);
+                    player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Blocks.DIRT));
+                    site.interact(player, InteractionHand.MAIN_HAND);
+                    helper.assertTrue(berth.stageProgress() == 0, "built with dirt");
+                    player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.OAK_LOG, 64));
+                    for (int i = 0; i < 4 && site.isOpen(); i++) site.interact(player, InteractionHand.MAIN_HAND);
+                    helper.assertTrue(berth.siteProgress(site.index()) >= 1, "four clicks do not fill a site");
+                })
+                .thenIdle(3)
+                .thenExecute(() -> helper.assertTrue(level.getEntitiesOfClass(BuildSite.class, area).size() == sites - 1, "finished site stays"))
+                .thenExecute(() -> berth.cancel(player))
+                .thenIdle(3)
+                .thenExecute(() -> helper.assertTrue(level.getEntitiesOfClass(BuildSite.class, area).isEmpty(), "sites stay after cancel"))
+                .thenSucceed();
     }
 
     /** 부서져 아이템이 된 배를 다시 놓아도 나무가 그대로인지 */

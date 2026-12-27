@@ -8,8 +8,6 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 public final class Config {
     public static final ModConfigSpec SERVER;
     public static final ModConfigSpec.BooleanValue DISABLE_INSTANT_BUILD;
-    public static final ModConfigSpec.DoubleValue WORK_MULTIPLIER;
-    public static final ModConfigSpec.IntValue MALLET_COOLDOWN;
     public static final ModConfigSpec.BooleanValue DRAKKAR_RESPECTS_PROTECTION;
 
     /** 배 능력치는 Small Ships 방식으로 정의해야 서버 값이 클라이언트에 전달된다. */
@@ -21,8 +19,6 @@ public final class Config {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
         DISABLE_INSTANT_BUILD = b.comment("Small Ships dockyards no longer build finished ships. Ships are built step by step at the shipwright's berth. Dockyards still repair and upgrade.")
                 .define("disableInstantDockyardBuild", true);
-        WORK_MULTIPLIER = b.comment("Multiplier for the number of mallet swings a ship takes.").defineInRange("workMultiplier", 1.0D, 0.05D, 20.0D);
-        MALLET_COOLDOWN = b.comment("Ticks between two mallet swings of one player.").defineInRange("malletCooldown", 8, 0, 100);
         DRAKKAR_RESPECTS_PROTECTION = b.comment("Ships that break ice on their own (Drakkar) also stop at ice they may not break.").define("nativeIceBreakersRespectProtection", true);
         SERVER = b.build();
 

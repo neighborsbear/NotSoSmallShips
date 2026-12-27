@@ -27,7 +27,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-/** 건조대. 물가에 놓고 재료를 넣고 망치질을 해서 배를 한 단계씩 짓는다. */
+/** 건조대. 물가에 놓고 배를 고르면 물 위에 받침이 생긴다. 재료는 배에 직접 붙인다. */
 public class BerthBlock extends BaseEntityBlock {
     public static final MapCodec<BerthBlock> CODEC = simpleCodec(BerthBlock::new);
     private static final VoxelShape SHAPE = Shapes.or(Block.box(0, 12, 0, 16, 16, 16), Block.box(1, 0, 1, 15, 12, 15));
@@ -77,11 +77,11 @@ public class BerthBlock extends BaseEntityBlock {
         if (!(level.getBlockEntity(pos) instanceof BerthBlockEntity berth) || !berth.isBuilding()) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         if (stack.is(Content.MALLET)) {
             if (player.getCooldowns().isOnCooldown(stack.getItem())) return ItemInteractionResult.CONSUME;
-            if (player instanceof ServerPlayer sp) berth.swing(sp, stack, hand);
+            if (player instanceof ServerPlayer sp) berth.strike(sp, stack, hand);
             return ItemInteractionResult.sidedSuccess(level.isClientSide());
         }
         if (berth.accepts(stack)) {
-            if (player instanceof ServerPlayer sp) berth.deliver(sp, stack, player.isSecondaryUseActive() ? 1 : stack.getCount());
+            if (player instanceof ServerPlayer sp) berth.deliver(sp, stack);
             return ItemInteractionResult.sidedSuccess(level.isClientSide());
         }
         return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;

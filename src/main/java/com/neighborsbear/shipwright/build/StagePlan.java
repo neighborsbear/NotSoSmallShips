@@ -3,7 +3,6 @@ package com.neighborsbear.shipwright.build;
 import com.talhanation.smallships.api.ShipType;
 import com.talhanation.smallships.world.dockyard.DockyardRecipe;
 import com.talhanation.smallships.world.dockyard.DockyardRecipeManager;
-import com.neighborsbear.shipwright.Config;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -17,16 +16,16 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 배 하나를 짓는 전체 계획: 단계마다 재료와 망치질 횟수.
+ * 배 하나를 짓는 전체 계획: 단계마다 들어갈 재료.
  *
  * Small Ships의 조선소 재료표(데이터팩)를 단계별로 나눈 것이라, 배를 추가하는 다른 애드온이나
  * 재료를 바꾼 데이터팩도 따로 손대지 않고 그대로 쓸 수 있다.
  */
 public record StagePlan(List<StageWork> stages) {
 
-    public record StageWork(List<Need> needs, int swings) {
+    public record StageWork(List<Need> needs) {
         public static final StreamCodec<ByteBuf, StageWork> CODEC = StreamCodec.composite(
-                Need.CODEC.apply(ByteBufCodecs.list()), StageWork::needs, ByteBufCodecs.VAR_INT, StageWork::swings, StageWork::new);
+                Need.CODEC.apply(ByteBufCodecs.list()), StageWork::needs, StageWork::new);
     }
 
     public static final StreamCodec<ByteBuf, StagePlan> CODEC =
@@ -53,11 +52,11 @@ public record StagePlan(List<StageWork> stages) {
             split(key, in.amount(), planks, sharesOf(in, planks), needs);
         }
 
-        // 건조 시간이 긴 배일수록 망치질도 많다. 코그(3분)가 약 90번이다.
-        double swings = Math.max(12, recipe.buildTime() / 40.0D * Config.WORK_MULTIPLIER.get());
         List<StageWork> stages = new ArrayList<>();
         for (Stage stage : Stage.values()) {
-            stages.add(new StageWork(List.copyOf(needs.get(stage)), Math.max(1, (int) Math.round(swings * stage.workShare))));
+            // 재료가 없는 단계는 바로 넘어가지 않게 판자 하나라도 받는다
+            if (needs.get(stage).isEmpty()) needs.get(stage).add(new Need(Need.PLANKS, 1));
+            stages.add(new StageWork(List.copyOf(needs.get(stage))));
         }
         return new StagePlan(List.copyOf(stages));
     }
