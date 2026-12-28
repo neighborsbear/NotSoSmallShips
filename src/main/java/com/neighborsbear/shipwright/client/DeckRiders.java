@@ -45,6 +45,7 @@ public final class DeckRiders {
 
     /** 배가 이번 틱의 자리로 옮겨진 뒤, 그 위의 사람들을 다시 세운다 */
     public static void place(Ship ship) {
+        WheelRenderer.tick(ship);
         if (RIDERS.isEmpty()) return;
         for (Iterator<Map.Entry<Integer, Rider>> it = RIDERS.entrySet().iterator(); it.hasNext(); ) {
             var one = it.next();

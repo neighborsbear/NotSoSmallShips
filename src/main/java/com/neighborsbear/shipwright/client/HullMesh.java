@@ -5,6 +5,9 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.neighborsbear.shipwright.build.SiteLayout;
 import com.neighborsbear.shipwright.build.Stage;
 import com.neighborsbear.shipwright.ship.HullDesign;
+import com.neighborsbear.shipwright.ship.HullGrid;
+import com.neighborsbear.shipwright.ship.HullGrid.Mat;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.util.Mth;
@@ -12,18 +15,16 @@ import net.minecraft.util.Mth;
 import java.util.ArrayList;
 import java.util.List;
 
+import static com.neighborsbear.shipwright.ship.HullGrid.*;
+
 /**
  * 설계도에서 만든 거대한 배의 모양. 반 블록 단위의 조각을 쌓아 만들고 바닐라 블록 무늬를 원래 크기로 입힌다.
  * 조각마다 어느 단계에서 언제 붙는지를 알고 있어서 건조 중인 모습도 같은 데이터로 그린다.
  */
 public final class HullMesh {
-    enum Mat { PLANKS, LOG, STRIPPED, DARK, GLASS, PORT, ROPE, SAIL }
-
     /** order는 그 단계 안에서 붙는 순서 0..1, sail은 돛의 몇 번째 단(0 = 돛이 아님, 5 = 접힌 돛) */
-    record Quad(float[] xyz, float nx, float ny, float nz, float u0, float v0, float u1, float v1, Mat mat, Stage stage, float order, int sail) {}
+    record Quad(float[] xyz, float nx, float ny, float nz, float u0, float v0, float u1, float v1, Mat mat, Stage stage, float order, int sail, boolean inner) {}
 
-    private static final int KEEL = 1, FRAME = 2, PLANK = 3, DECK = 4;
-    private static final float S = 0.5F;
 
     /** 완성된 배: 가려진 면을 모두 뺐다 */
     public final List<Quad> finished;
@@ -32,21 +33,10 @@ public final class HullMesh {
     public final float top;
 
     private final HullDesign d;
-    private final int nx, ny, nz;
-    private final byte[] kind;
-    private final byte[] mat;
-    private final float baseY;
-
+    private final HullGrid g;
     public HullMesh(HullDesign design) {
         d = design;
-        nx = Math.round(d.length / S) + 8;
-        baseY = -d.draft - 1;
-        ny = Math.round((d.sternDeck + 2 - baseY) / S) + 2;
-        nz = Math.round(d.beam / S) + 4;
-        if (nz % 2 != 0) throw new IllegalStateException("beam");
-        kind = new byte[nx * ny * nz];
-        mat = new byte[nx * ny * nz];
-        fill();
+        g = d.grid;
 
         List<Quad> rig = new ArrayList<>();
         rigging(rig);
@@ -59,99 +49,6 @@ public final class HullMesh {
         top = d.topOf(Stage.MAST);
     }
 
-    private int at(int i, int j, int k) {
-        return (i * ny + j) * nz + k;
-    }
-
-    private float vOf(int i) {
-        return (i - nx / 2 + 0.5F) * S;
-    }
-
-    private float yOf(int j) {
-        return baseY + (j + 0.5F) * S;
-    }
-
-    private float hOf(int k) {
-        return (k - nz / 2 + 0.5F) * S;
-    }
-
-    private boolean inside(int i, int j, int k) {
-        float v = vOf(i), y = yOf(j);
-        if (y < -d.draft || y > d.deckAt(v) + 1) return false;
-        float half = d.halfWidth(v, y);
-        // 뱃머리 끝이 조각보다 얇아져도 이물대까지 이어지게 한다
-        return half > 0 && Math.abs(hOf(k)) <= Math.max(half, S * 0.6F);
-    }
-
-    private void set(int i, int j, int k, int kindValue, Mat m) {
-        if (i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz) return;
-        kind[at(i, j, k)] = (byte) kindValue;
-        mat[at(i, j, k)] = (byte) m.ordinal();
-    }
-
-    private void fill() {
-        for (int i = 1; i < nx - 1; i++) {
-            float v = vOf(i), deckHere = d.deckAt(v);
-            for (int j = 1; j < ny - 1; j++) {
-                float y = yOf(j);
-                for (int k = 1; k < nz - 1; k++) {
-                    if (!inside(i, j, k)) continue;
-                    // 바깥과 닿은 조각이 외판이다. 위쪽은 열려 있으므로 세지 않는다.
-                    boolean shell = !inside(i - 1, j, k) || !inside(i + 1, j, k) || !inside(i, j, k - 1) || !inside(i, j, k + 1) || !inside(i, j - 1, k);
-                    boolean aboveDeck = y > deckHere;
-                    boolean deckLayer = !aboveDeck && y + S > deckHere;
-                    float before = d.deckAt(vOf(i - 1)), after = d.deckAt(vOf(i + 1));
-                    boolean bulkhead = y < deckHere && (y > before || y > after);
-                    if (shell) {
-                        Mat m = Mat.PLANKS;
-                        if (y < 0) m = Mat.DARK;
-                        else if (y < S || Math.abs(y - (d.deck - 0.25F)) < 0.2F) m = Mat.DARK;
-                        else if (gunport(v, y)) m = Mat.PORT;
-                        if (aboveDeck && y + S > deckHere + 1) m = Mat.STRIPPED;
-                        // 고물 창문
-                        if (i > 0 && !inside(i - 1, j, k) && v < -d.length / 2 + 1.5F && y > d.deck - 1.5F && y < d.sternDeck - 0.5F
-                                && Math.floorMod(k, 4) < 2 && Math.abs(hOf(k)) < d.halfWidth(v, y) - 0.6F && ((int) Math.floor(y * 2)) % 3 != 0) m = Mat.GLASS;
-                        set(i, j, k, aboveDeck ? DECK : PLANK, m);
-                    } else if (deckLayer) {
-                        set(i, j, k, DECK, Mat.PLANKS);
-                    } else if (bulkhead) {
-                        boolean door = Math.abs(hOf(k)) < 0.6F && y < d.deck + 2;
-                        set(i, j, k, DECK, door ? Mat.DARK : Math.floorMod(k, 6) < 2 && y > d.deck + 0.9F && y < d.deck + 2 ? Mat.GLASS : Mat.STRIPPED);
-                    } else if (!aboveDeck && i % 4 == 0 && y < d.deck - 0.4F) {
-                        // 늑골: 외판 바로 안쪽
-                        boolean nearShell = !inside(i, j, k + 2) || !inside(i, j, k - 2) || !inside(i, j - 2, k);
-                        if (nearShell) set(i, j, k, FRAME, Mat.STRIPPED);
-                    }
-                }
-            }
-        }
-        // 용골과 이물대, 고물대, 키
-        int c = nz / 2;
-        for (int i = 1; i < nx - 1; i++) {
-            float v = vOf(i);
-            for (int j = 1; j < ny - 1; j++) {
-                float y = yOf(j);
-                boolean here = d.halfWidth(v, Math.max(y, -d.draft + 0.01F)) > 0 && y > -d.draft - 0.6F;
-                boolean below = y < -d.draft && d.halfWidth(v, -d.draft + 0.01F) > 0;
-                boolean stem = y >= -d.draft && y < d.foreDeck + 1 && v > 0 && d.halfWidth(v, y) <= 0 && d.halfWidth(v - 1.0F, y) > 0;
-                boolean post = y >= -d.draft && y < d.deck && v < 0 && y < 1 && d.halfWidth(v, y) <= 0 && d.halfWidth(v + 1.0F, y) > 0;
-                if (here && below || stem || post) {
-                    set(i, j, c, KEEL, Mat.LOG);
-                    set(i, j, c - 1, KEEL, Mat.LOG);
-                }
-            }
-        }
-    }
-
-    /** 갑판 아래 포문. 갑판 위의 포와 엇갈리게 한 줄로 늘어선다. */
-    private boolean gunport(float v, float y) {
-        if (y < d.deck - 1.5F || y > d.deck - 0.5F) return false;
-        for (int g = 0; g + 1 < d.gunsPerSide; g++) {
-            if (Math.abs(v - (d.gunV(g) + d.gunV(g + 1)) / 2) < 0.5F) return true;
-        }
-        return false;
-    }
-
     private static Stage stageOf(int kind) {
         return switch (kind) {
             case KEEL -> Stage.KEEL;
@@ -162,8 +59,8 @@ public final class HullMesh {
     }
 
     private float orderOf(int kind, int i, int j) {
-        float along = Mth.clamp((vOf(i) + d.length / 2) / d.length, 0, 1);
-        if (kind == PLANK) return Mth.clamp((yOf(j) + d.draft) / (d.deckAt(vOf(i)) + d.draft + 0.5F), 0, 0.99F);
+        float along = Mth.clamp((g.vOf(i) + d.length / 2) / d.length, 0, 1);
+        if (kind == PLANK) return Mth.clamp((g.yOf(j) + d.draft) / (d.deckAt(g.vOf(i)) + d.draft + 0.5F), 0, 0.99F);
         return along;
     }
 
@@ -173,9 +70,9 @@ public final class HullMesh {
         // 같은 면에서 한 블록(조각 2x2)이 모두 같으면 한 장으로 합친다
         for (int dir = 0; dir < 6; dir++) {
             int[] n = DIRS[dir];
-            for (int i = 0; i < nx; i++) {
-                for (int j = 0; j < ny; j++) {
-                    for (int k = 0; k < nz; k++) {
+            for (int i = 0; i < g.nx; i++) {
+                for (int j = 0; j < g.ny; j++) {
+                    for (int k = 0; k < g.nz; k++) {
                         if (!faceVisible(i, j, k, n, construction)) continue;
                         // 면 위의 두 축
                         int[] a = n[0] != 0 ? new int[]{0, 0, 1} : new int[]{1, 0, 0};
@@ -193,34 +90,33 @@ public final class HullMesh {
     }
 
     private boolean same(int i, int j, int k, int[] a, int[] b, int[] n, boolean construction) {
-        if (i < 0 || j < 0 || k < 0 || i + a[0] >= nx || j + b[1] >= ny || k + a[2] + b[2] >= nz) return false;
-        int first = at(i, j, k);
+        if (i < 0 || j < 0 || k < 0 || i + a[0] >= g.nx || j + b[1] >= g.ny || k + a[2] + b[2] >= g.nz) return false;
+        int first = g.at(i, j, k);
         for (int p = 0; p < 2; p++) {
             for (int q = 0; q < 2; q++) {
                 int x = i + a[0] * p, y = j + b[1] * q, z = k + a[2] * p + b[2] * q;
-                int idx = at(x, y, z);
-                if (kind[idx] != kind[first] || mat[idx] != mat[first] || !faceVisible(x, y, z, n, construction)) return false;
+                int idx = g.at(x, y, z);
+                if (g.kind[idx] != g.kind[first] || g.mat[idx] != g.mat[first] || !faceVisible(x, y, z, n, construction)) return false;
             }
         }
         return true;
     }
 
     private boolean faceVisible(int i, int j, int k, int[] n, boolean construction) {
-        int self = kind[at(i, j, k)];
-        if (self == 0 || !construction && self == FRAME) return false;
+        int self = g.kind[g.at(i, j, k)];
+        // 완성된 배의 늑골은 선실 벽에서만 보인다
+        if (self == 0 || !construction && self == FRAME && !g.room(i, j, k)) return false;
         int x = i + n[0], y = j + n[1], z = k + n[2];
-        if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) return true;
-        int other = kind[at(x, y, z)];
-        if (other == 0) {
-            // 완성된 배에서 갑판 아래 빈 곳을 향한 면은 보이지 않는다
-            return construction || !(inside(x, y, z) && yOf(y) < d.deckAt(vOf(x)) - 0.01F);
-        }
-        if (!construction) return other == FRAME && self != PLANK && self != DECK;
+        if (x < 0 || y < 0 || z < 0 || x >= g.nx || y >= g.ny || z >= g.nz) return true;
+        int other = g.kind[g.at(x, y, z)];
+        // 바닥 밑처럼 들어갈 수 없는 빈 곳을 향한 면은 보이지 않는다
+        if (other == 0) return construction || !g.sealed(x, y, z);
+        if (!construction) return false;
         return other > self;
     }
 
     private void emit(List<Quad> out, int i, int j, int k, int[] n, int[] a, int[] b, int size, float fa, float fb) {
-        float x = vOf(i) - S / 2, y = yOf(j) - S / 2, z = hOf(k) - S / 2;
+        float x = g.vOf(i) - S / 2, y = g.yOf(j) - S / 2, z = g.hOf(k) - S / 2;
         float ox = x + (n[0] > 0 ? S : 0), oy = y + (n[1] > 0 ? S : 0), oz = z + (n[2] > 0 ? S : 0);
         float len = S * size;
         float[] p = new float[12];
@@ -231,17 +127,18 @@ public final class HullMesh {
             p[c * 3 + 1] = oy + b[1] * db;
             p[c * 3 + 2] = oz + a[2] * da + b[2] * db;
         }
-        int index = at(i, j, k);
+        int index = g.at(i, j, k);
         float u0 = fa, v1 = 1 - fb;
-        out.add(new Quad(p, n[0], n[1], n[2], u0, v1, u0 + len, v1 - len, Mat.values()[mat[index]], stageOf(kind[index]), orderOf(kind[index], i, j), 0));
+        out.add(new Quad(p, n[0], n[1], n[2], u0, v1, u0 + len, v1 - len, Mat.values()[g.mat[index]], stageOf(g.kind[index]), orderOf(g.kind[index], i, j), 0, g.room(i + n[0], j + n[1], k + n[2])));
     }
 
     /* ---------- 돛대, 활대, 돛, 밧줄 ---------- */
 
     private void rigging(List<Quad> out) {
         for (HullDesign.Mast mast : d.masts) {
-            float base = d.deckAt(mast.v()) - 0.5F;
-            float mid = Mth.lerp(0.6F, base, mast.top());
+            // 돛대는 갑판을 뚫고 아래 선실 바닥까지 내려간다
+            float base = d.floor;
+            float mid = Mth.lerp(0.6F, d.deckAt(mast.v()) - 0.5F, mast.top());
             box(out, mast.v() - 0.5F, base, -0.5F, mast.v() + 0.5F, mid, 0.5F, Mat.STRIPPED, Stage.MAST, 0, 0);
             box(out, mast.v() - 0.3F, mid, -0.3F, mast.v() + 0.3F, mast.top(), 0.3F, Mat.STRIPPED, Stage.MAST, 0.45F, 0);
             // 망루
@@ -255,6 +152,14 @@ public final class HullMesh {
             }
             shrouds(out, mast, mid);
         }
+        // 선실 천장의 등불
+        for (float[] lamp : d.lamps) {
+            box(out, lamp[0] - 0.05F, lamp[1] - 0.25F, -0.05F, lamp[0] + 0.05F, lamp[1], 0.05F, Mat.ROPE, Stage.DECK, 0.9F, 0);
+            box(out, lamp[0] - 0.13F, lamp[1] - 0.5F, -0.13F, lamp[0] + 0.13F, lamp[1] - 0.25F, 0.13F, Mat.LAMP, Stage.DECK, 0.9F, 0);
+            box(out, lamp[0] - 0.17F, lamp[1] - 0.25F, -0.17F, lamp[0] + 0.17F, lamp[1] - 0.2F, 0.17F, Mat.DARK, Stage.DECK, 0.9F, 0);
+            box(out, lamp[0] - 0.17F, lamp[1] - 0.55F, -0.17F, lamp[0] + 0.17F, lamp[1] - 0.5F, 0.17F, Mat.DARK, Stage.DECK, 0.9F, 0);
+        }
+        ladder(out);
         // 이물 사장과 앞쪽 버팀줄
         HullDesign.Mast front = d.masts.get(0);
         float bow = d.length / 2, len = d.length * 0.17F;
@@ -263,6 +168,15 @@ public final class HullMesh {
         for (int m = 0; m + 1 < d.masts.size(); m++) {
             HullDesign.Mast a = d.masts.get(m), b = d.masts.get(m + 1);
             rope(out, a.v() - 0.5F, d.deckAt(a.v()) + 1, 0, b.v(), b.top() - 1.5F, 0, 0.09F, Mat.ROPE, Stage.RIGGING, 0.2F);
+        }
+    }
+
+    /** 뱃전 문에서 물까지 늘어뜨린 줄사다리 */
+    private void ladder(List<Quad> out) {
+        for (int side = -1; side <= 1; side += 2) {
+            float h = side * (d.ladderSide() + 0.08F);
+            for (int r = -1; r <= 1; r += 2) rope(out, d.gateV + r * 0.4F, d.deck, h, d.gateV + r * 0.4F, -1.5F, h, 0.08F, Mat.ROPE, Stage.DECK, 0.9F);
+            for (float y = -1.25F; y < d.deck; y += 0.5F) rope(out, d.gateV - 0.4F, y, h, d.gateV + 0.4F, y, h, 0.1F, Mat.STRIPPED, Stage.DECK, 0.9F);
         }
     }
 
@@ -299,7 +213,7 @@ public final class HullMesh {
                         x + belly(r / (float) rows, h1 / half, half), y0, h1,
                         x + belly((r + 1) / (float) rows, h1 / half, half), y1, h1,
                         x + belly((r + 1) / (float) rows, h0 / half, half), y1, h0};
-                out.add(new Quad(p, 1, 0, 0, 0, 0, 1, 1, Mat.SAIL, Stage.RIGGING, 0.4F + 0.2F * tier + 0.3F * r / rows, strip));
+                out.add(new Quad(p, 1, 0, 0, 0, 0, 1, 1, Mat.SAIL, Stage.RIGGING, 0.4F + 0.2F * tier + 0.3F * r / rows, strip, false));
             }
         }
         // 접은 돛
@@ -327,7 +241,7 @@ public final class HullMesh {
                         p[c * 3 + 2] = n[2] > 0 ? z1 : n[2] < 0 ? z0 : n[0] != 0 ? ca : cb;
                     }
                     float grow = stage == Stage.MAST && order < 0.5F ? (b - bFrom) / Math.max(1, bTo - bFrom) * 0.4F : 0;
-                    out.add(new Quad(p, n[0], n[1], n[2], 0, 1, a1 - a, 1 - (b1 - b), m, stage, order + grow, sail));
+                    out.add(new Quad(p, n[0], n[1], n[2], 0, 1, a1 - a, 1 - (b1 - b), m, stage, order + grow, sail, false));
                 }
             }
         }
@@ -365,7 +279,7 @@ public final class HullMesh {
                         ax + dx * e + px * c2[0] + qx * c2[1], ay + dy * e + py * c2[0] + qy * c2[1], az + dz * e + pz * c2[0] + qz * c2[1],
                         ax + dx * s + px * c2[0] + qx * c2[1], ay + dy * s + py * c2[0] + qy * c2[1], az + dz * s + pz * c2[0] + qz * c2[1]};
                 float mx = (c1[0] + c2[0]) / thick, mq = (c1[1] + c2[1]) / thick;
-                out.add(new Quad(p, px * mx + qx * mq, py * mx + qy * mq, pz * mx + qz * mq, 0, 0, Math.min(1, e - s), Math.min(1, thick), m, stage, order, 0));
+                out.add(new Quad(p, px * mx + qx * mq, py * mx + qy * mq, pz * mx + qz * mq, 0, 0, Math.min(1, e - s), Math.min(1, thick), m, stage, order, 0, false));
             }
         }
     }
@@ -375,7 +289,7 @@ public final class HullMesh {
     /** 재질마다 쓸 무늬. 나무 종류와 돛 색에 따라 바뀐다. */
     /** hull과 paint는 외판의 무늬와 색. 칠하지 않았으면 판자 무늬와 흰색(-1)이다. */
     public record Skin(TextureAtlasSprite planks, TextureAtlasSprite log, TextureAtlasSprite stripped, TextureAtlasSprite dark, TextureAtlasSprite glass, TextureAtlasSprite port, TextureAtlasSprite rope, TextureAtlasSprite sail,
-                       TextureAtlasSprite hull, int paint) {
+                       TextureAtlasSprite hull, int paint, TextureAtlasSprite lamp) {
         TextureAtlasSprite of(Mat m) {
             return switch (m) {
                 case PLANKS -> planks;
@@ -386,15 +300,19 @@ public final class HullMesh {
                 case PORT -> port;
                 case ROPE -> rope;
                 case SAIL -> sail;
+                case LAMP -> lamp;
             };
         }
     }
 
-    /** @param sailState 0 = 접음, 1~4 = 편 정도, -1 = 돛 없음. torn이면 군데군데 찢긴다. */
-    public void renderFinished(PoseStack.Pose pose, VertexConsumer out, Skin skin, int light, int sailState, boolean torn) {
+    /** @param sailState 0 = 접음, 1~4 = 편 정도, -1 = 돛 없음. torn이면 군데군데 찢긴다. clearView면 고물 돛대 기둥을 뺀다. */
+    public void renderFinished(PoseStack.Pose pose, VertexConsumer out, Skin skin, int light, int sailState, boolean torn, boolean clearView) {
         int n = 0;
+        float stern = -d.length / 2 + d.sternLength;
         for (Quad q : finished) {
             n++;
+            // 뒤에서 볼 때 타륜 바로 뒤의 돛대 기둥이 모는 사람을 가리지 않게 한다
+            if (clearView && q.stage == Stage.MAST && q.sail == 0 && q.xyz[0] < stern && Math.abs(q.xyz[2]) < 0.6F && Math.abs(q.xyz[8]) < 0.6F) continue;
             if (q.sail != 0) {
                 if (sailState < 0 || (sailState == 0) != (q.sail == 5) || q.sail != 5 && q.sail > sailState) continue;
                 if (torn && q.sail != 5 && (n * 7919) % 5 == 0) continue;
@@ -421,9 +339,12 @@ public final class HullMesh {
     }
 
     private static void put(PoseStack.Pose pose, VertexConsumer out, Quad q, Skin skin, int light) {
-        boolean painted = q.mat == Mat.PLANKS && q.stage == Stage.PLANKING;
+        boolean painted = q.mat == Mat.PLANKS && q.stage == Stage.PLANKING && !q.inner;
         TextureAtlasSprite sprite = painted ? skin.hull : skin.of(q.mat);
-        int color = painted ? skin.paint : -1;
+        int color = painted ? skin.paint : q.inner ? 0xFFD8D0C8 : -1;
+        // 선실은 등불 덕에 밤에도 보인다
+        if (q.mat == Mat.LAMP) light = LightTexture.FULL_BRIGHT;
+        else if (q.inner) light = LightTexture.pack(Math.max(LightTexture.block(light), 11), LightTexture.sky(light));
         float[] p = q.xyz;
         for (int c = 0; c < 4; c++) {
             float u = c == 0 || c == 3 ? q.u0 : q.u1, v = c < 2 ? q.v0 : q.v1;

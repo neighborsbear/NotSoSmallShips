@@ -18,6 +18,16 @@ public final class HullDesign {
     public record Mast(float v, float top, float[] yardHeights, float[] yardHalfWidths) {}
 
     public final float length, beam, draft, deck, foreDeck, sternDeck, foreLength, sternLength;
+    /** 아래 선실의 바닥 높이. 물이 비치지 않게 수면(배의 높이에서 0.8쯤 위)보다 높다. */
+    public final float floor;
+    /** 뱃전이 트여 줄사다리가 걸린 자리 */
+    public final float gateV;
+    /** 갑판에 뚫린 계단 구멍의 앞쪽 끝들 */
+    public final float[] hatches;
+    /** 등불의 {v, 천장 높이} */
+    public final List<float[]> lamps;
+    /** 실제 모양. 그리는 것과 부딪히는 것이 같은 조각을 쓴다. */
+    public final HullGrid grid;
     public final int gunsPerSide;
     public final List<Mast> masts;
     public final List<ShipPartEntity.Definition> parts;
@@ -29,7 +39,7 @@ public final class HullDesign {
     public static final float CANNON_HEIGHT_OFFSET = 0.25F;
 
     public HullDesign(float length, float beam, float draft, float deck, float foreRise, float sternRise,
-                      float foreLength, float sternLength, int gunsPerSide, float seatSpacing, List<Mast> masts) {
+                      float foreLength, float sternLength, int gunsPerSide, float seatSpacing, float floor, float[] hatches, List<Mast> masts) {
         this.length = length;
         this.beam = beam;
         this.draft = draft;
@@ -39,16 +49,77 @@ public final class HullDesign {
         this.foreLength = foreLength;
         this.sternLength = sternLength;
         this.gunsPerSide = gunsPerSide;
+        this.floor = floor;
+        this.hatches = hatches;
         this.masts = List.copyOf(masts);
+        this.gateV = (gunV(1) + gunV(2)) / 2;
         this.parts = buildParts();
         this.cannons = buildCannons();
         this.seats = buildSeats(seatSpacing);
+        List<float[]> lit = new ArrayList<>();
+        lit.add(new float[]{-length / 2 + sternLength / 2 + 1, sternDeck - 0.5F});
+        for (float v = -length / 2 + 5; v < length / 2 - 4; v += 5) if (!nearMast(v) && !overHatch(v, 0, 0.5F)) lit.add(new float[]{v, deck - 0.5F});
+        this.lamps = List.copyOf(lit);
+        this.grid = new HullGrid(this);
     }
 
     public float deckAt(float v) {
         if (v < -length / 2 + sternLength) return sternDeck;
         if (v > length / 2 - foreLength) return foreDeck;
         return deck;
+    }
+
+    /** 구멍의 길이. 계단을 내려가는 동안 머리가 닿지 않을 만큼이다. */
+    public float hatchLength() {
+        return deck - floor;
+    }
+
+    public static final float HATCH_HALF = 1;
+
+    /** 갑판의 계단 구멍 위인지 */
+    public boolean overHatch(float v, float h, float margin) {
+        for (float front : hatches) if (v > front - hatchLength() - margin && v < front + margin && Math.abs(h) < HATCH_HALF + margin) return true;
+        return false;
+    }
+
+    /** 고물이나 이물 갑판으로 오르는 계단 자리인지. 안쪽 끝과 바깥쪽 끝은 {@link #stairsFrom}, {@link #stairsTo}. */
+    public boolean onStairs(float v, float h, float margin) {
+        float stern = -length / 2 + sternLength, fore = length / 2 - foreLength, side = Math.abs(h);
+        if (side < stairsFrom() - margin || side > stairsTo() + margin) return false;
+        return v > stern - margin && v < stern + sternDeck - deck - 0.5F + margin || v > fore - (foreDeck - deck) + 0.5F - margin && v < fore + margin;
+    }
+
+    /** 고물 갑판 아래 선장실로 들어가는 문인지 */
+    public boolean doorway(float v, float y, float h) {
+        float stern = -length / 2 + sternLength;
+        return v < stern && v > stern - 0.5F && Math.abs(h) < 1 && y > deck && y < Math.min(deck + 2.5F, sternDeck - 0.5F);
+    }
+
+    public float stairsFrom() {
+        return 1;
+    }
+
+    public float stairsTo() {
+        return beam > 10 ? 2.5F : 2;
+    }
+
+    /** 줄사다리가 걸린 뱃전의 바깥면 */
+    public float ladderSide() {
+        // 뱃전은 앞뒤로 반 블록씩 계단져서, 사다리 둘레에서 가장 튀어나온 곳에 맞춘다
+        float widest = Math.max(halfWidth(gateV - 0.5F, deck - 0.25F), halfWidth(gateV + 0.5F, deck - 0.25F));
+        return (float) Math.ceil(widest * 2 - 0.5F) / 2;
+    }
+
+    /** 줄사다리를 붙잡을 수 있는 자리인지 */
+    public boolean onLadder(double v, double y, double h) {
+        double out = Math.abs(h) - ladderSide();
+        return Math.abs(v - gateV) < 0.7 && out > -0.8 && out < 0.9 && y > -2.5 && y < deck + 0.2;
+    }
+
+    /** 배에 올라 있는 것으로 볼 자리인지. 선실 안, 갑판 위, 그 위로 rise만큼. */
+    public boolean aboard(double v, double y, double h, double rise) {
+        if (y < floor - 0.3 || y > deckAt((float) v) + rise) return false;
+        return Math.abs(h) < halfWidth((float) v, Math.min((float) y, deck)) + 0.3;
     }
 
     /** 그 자리에서 배의 반폭. 배 밖이면 0 이하. */
@@ -94,7 +165,7 @@ public final class HullDesign {
 
     /** 포는 주갑판 양옆에 고르게 놓는다. 짝수 칸은 우현, 홀수 칸은 좌현. */
     public float gunV(int index) {
-        float from = -length / 2 + sternLength + 1.5F, to = length / 2 - foreLength - 1.5F;
+        float from = -length / 2 + sternLength + (sternDeck - deck) + 0.5F, to = length / 2 - foreLength - 1.5F;
         return gunsPerSide == 1 ? (from + to) / 2 : to - (to - from) * index / (gunsPerSide - 1);
     }
 
@@ -109,6 +180,12 @@ public final class HullDesign {
             out.add(new Cannonable.CannonPosition(x, y, z, false));
         }
         return List.copyOf(out);
+    }
+
+    /** 계단이나 구멍 위에는 앉지 않는다 */
+    private void passenger(List<ShipSeat> out, float v, float y, float h) {
+        if (overHatch(v, h, 0.4F) || onStairs(v, h, 0.4F) || Math.abs(v - gateV) < 1 && Math.abs(h) > beam / 2 - 2.5F) return;
+        out.add(ShipSeat.passenger(out.size(), v, y, h));
     }
 
     private List<ShipSeat> buildSeats(float spacing) {
@@ -129,17 +206,17 @@ public final class HullDesign {
         // 가운데 갑판, 고물 갑판, 이물 갑판의 승객 자리
         for (float v = -length / 2 + sternLength + 1.5F; v <= length / 2 - foreLength - 1.0F; v += spacing) {
             if (nearMast(v)) continue;
-            for (float h = -(beam / 2 - 3.6F); h <= beam / 2 - 3.6F + 0.01F; h += 1.4F) out.add(ShipSeat.passenger(id++, v, main, h));
+            for (float h = -(beam / 2 - 3.6F); h <= beam / 2 - 3.6F + 0.01F; h += 1.4F) passenger(out, v, main, h);
         }
         for (float v = -length / 2 + 1.5F; v < -length / 2 + sternLength - 2.4F; v += spacing) {
             if (nearMast(v)) continue;
             float half = halfWidth(v, deck) - 1.3F;
-            for (float h = -half; h <= half + 0.01F; h += 1.6F) out.add(ShipSeat.passenger(id++, v, stern, h));
+            for (float h = -half; h <= half + 0.01F; h += 1.6F) passenger(out, v, stern, h);
         }
         for (float v = length / 2 - foreLength + 1.0F; v < length / 2 - 2; v += spacing) {
             if (nearMast(v)) continue;
             float half = halfWidth(v, deck) - 1.2F;
-            for (float h = -half; h <= half + 0.01F; h += 1.6F) out.add(ShipSeat.passenger(id++, v, fore, h));
+            for (float h = -half; h <= half + 0.01F; h += 1.6F) passenger(out, v, fore, h);
         }
         return List.copyOf(out);
     }

@@ -1,6 +1,7 @@
 package com.neighborsbear.shipwright.deck;
 
 import com.neighborsbear.shipwright.Content;
+import com.neighborsbear.shipwright.ship.GiantShip;
 import com.talhanation.smallships.world.entity.ship.Ship;
 import com.talhanation.smallships.world.entity.ship.abilities.Seatable;
 import com.talhanation.smallships.world.entity.ship.hitbox.ShipPartEntity;
@@ -72,7 +73,7 @@ public class Deck implements INBTSerializable<CompoundTag> {
             if (part.mast() && Math.abs(part.v() - v) < gap && Math.abs(part.h() - h) < gap) return false;
         }
         if (ship instanceof Seatable seatable) {
-            for (ShipSeat seat : seatable.getSeats()) if (seat.type() == SeatType.DRIVER && Math.abs(seat.v() - v) < 0.9 && Math.abs(seat.h() - h) < 0.9) return false;
+            for (ShipSeat seat : seatable.getSeats()) if (seat.type() == SeatType.DRIVER && Math.abs(seat.v() + 0.3 - v) < 1.2 && Math.abs(ship.getBbHeight() - 0.1 + seat.y() - y) < 1.5 && Math.abs(seat.h() - h) < 0.9) return false;
         }
         return true;
     }
@@ -86,9 +87,22 @@ public class Deck implements INBTSerializable<CompoundTag> {
     /** 서버에서 매 틱: 놓인 것마다 화면에 보이고 손이 닿는 엔티티를 유지하고, 화로와 양조기를 돌린다. */
     public void tick(Ship ship) {
         if (!(ship.level() instanceof ServerLevel level)) return;
+        if (!settled) settle(ship);
         for (DeckPiece piece : pieces) {
             if (piece.entity == null || piece.entity.isRemoved()) DeckBlock.spawn(level, ship, piece);
             piece.tick(level, ship);
+        }
+    }
+
+    private boolean settled;
+
+    /** 거대한 배의 갑판 높이가 판올림으로 바뀌었으면, 전에 놓은 것을 새 갑판 위로 옮긴다 */
+    private void settle(Ship ship) {
+        settled = true;
+        if (!(ship instanceof GiantShip giant)) return;
+        for (DeckPiece piece : pieces) {
+            float floor = giant.design().grid.floorBelow(piece.v, piece.y + 1, piece.h);
+            if (floor > piece.y && floor - piece.y <= 1) piece.y = floor;
         }
     }
 

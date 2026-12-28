@@ -143,6 +143,11 @@ public final class Photographer {
             bows();
             return;
         }
+        if (System.getProperty("shipwright.photos.only", "").matches("inside|helms")) {
+            if ("inside".equals(System.getProperty("shipwright.photos.only"))) inside();
+            helms();
+            return;
+        }
         if ("extras".equals(System.getProperty("shipwright.photos.only"))) {
             extras();
             return;
@@ -253,6 +258,106 @@ public final class Photographer {
         add(5, () -> shoot("hands_on"));
     }
 
+    private static Vec3 on(Ship ship, double v, double y, double h) {
+        return com.neighborsbear.shipwright.deck.Deck.toWorld(ship, v, y, h);
+    }
+
+    private static void view(Ship ship, String name, double v, double y, double h, double tv, double ty, double th) {
+        Vec3 a = on(ship, v, y, h), b = on(ship, tv, ty, th);
+        // 눈높이만큼 내려서 카메라가 그 자리에 오게 한다
+        look(a.x, a.y - 1.62, a.z, b.x, b.y - 0, b.z);
+    }
+
+    /** 거대한 배의 선실, 계단, 선장실, 타륜, 줄사다리. 마지막에는 움직이는 배 안에서 앞으로만 걸어 갑판까지 올라간다. */
+    private static void inside() {
+        String[] names = {"line", "treasure"};
+        for (int n = 0; n < 2; n++) {
+            int index = n;
+            double x = 1000 + n * 200;
+            Ship[] on = new Ship[1];
+            add(60, () -> look(x, SEA + 20, 0, x, SEA, 10));
+            add(40, () -> server(level -> {
+                Ship ship = index == 0 ? GiantShip.ShipOfTheLine.summon(level, x, SEA + 1, 0) : GiantShip.TreasureShip.summon(level, x, SEA + 1, 0);
+                level.addFreshEntity(ship);
+                on[0] = ship;
+            }));
+            var d = index == 0 ? com.neighborsbear.shipwright.ship.Designs.LINE : com.neighborsbear.shipwright.ship.Designs.TREASURE;
+            float stern = -d.length / 2 + d.sternLength, fore = d.length / 2 - d.foreLength;
+            Object[][] shots = {
+                    {"hold", d.hatches[0] - 9.0, d.floor + 1.62, 1.0, d.hatches[0] + 0.0, d.floor + 1.2, 0.0},
+                    {"hatch", d.hatches[0] - 6.0, d.deck + 2.6, 1.8, d.hatches[0] - 1.0, d.deck - 1.0, 0.0},
+                    {"stern", stern + 7.0, d.deck + 2.2, 0.5, stern + 0.0, d.deck + 1.6, 0.0},
+                    {"cabin", stern - 0.6, d.deck + 1.62, 1.2, -d.length / 2 + 0.0, d.deck + 1.0, -0.5},
+                    {"wheel", stern - 4.5, d.sternDeck + 1.9, 1.2, stern + 0.0, d.sternDeck + 0.6, 0.0},
+                    {"ladder", d.gateV + 4.0, 3.0, d.beam / 2 + 5.0, d.gateV + 0.0, 2.0, d.beam / 2 + 0.0},
+                    {"outside", d.length * 0.45, d.deck + 7.0, d.beam + 6.0, 0.0, d.deck - 1.0, 0.0}};
+            for (Object[] shot : shots) {
+                add(12, () -> view(on[0], "", ((Number) shot[1]).doubleValue(), ((Number) shot[2]).doubleValue(), ((Number) shot[3]).doubleValue(), ((Number) shot[4]).doubleValue(), ((Number) shot[5]).doubleValue(), ((Number) shot[6]).doubleValue()));
+                add(3, () -> shoot("in_" + names[index] + "_" + shot[0]));
+            }
+            add(20, () -> server(level -> {
+                ServerPlayer player = level.getServer().getPlayerList().getPlayers().get(0);
+                player.setGameMode(GameType.SURVIVAL);
+                Vec3 at = on(on[0], d.hatches[0] - 5, d.floor + 0.05, 0.3);
+                player.teleportTo(level, at.x, at.y, at.z, 0, 10);
+            }));
+            Runnable log = () -> {
+                Minecraft mc = Minecraft.getInstance();
+                Ship ship = (Ship) mc.level.getEntity(on[0].getId());
+                Shipwright.LOGGER.info("[photo] walk {} yaw {} me {} ground {}", names[index], ship.getYRot(), com.neighborsbear.shipwright.deck.Deck.toLocal(ship, mc.player.position()), mc.player.onGround());
+            };
+            for (int t = 0; t < 90; t++) {
+                int tick = t;
+                add(1, () -> {
+                    server(level -> {
+                        on[0].setSpeed(0.25F);
+                        on[0].setYRot(on[0].getYRot() + 0.7F);
+                    });
+                    Minecraft.getInstance().options.keyUp.setDown(tick < 70);
+                    if (tick % 10 == 9) log.run();
+                    if (tick == 28) shoot("in_" + names[index] + "_climb");
+                });
+            }
+        }
+    }
+
+    /** 배마다 타륜 앞에 서서 모는 모습 */
+    private static void helms() {
+        String[] types = {"smallships:cog", "smallships:brigg", "smallships:galley", "smallships:dhow", "smallships:drakkar", "smallships:caravel", "smallships:galleon",
+                "shipwright:rowboat", "shipwright:ship_of_the_line", "shipwright:treasure_ship"};
+        for (int i = 0; i < types.length; i++) {
+            int index = i;
+            double x = 2000 + i * 90;
+            Ship[] on = new Ship[1];
+            add(40, () -> look(x + 4, SEA + 6, -8, x, SEA + 2, 0));
+            add(20, () -> server(level -> {
+                on[0] = com.talhanation.smallships.api.ShipRegistry.get(ResourceLocation.parse(types[index])).summon(level, x, SEA + 1, 0);
+                level.addFreshEntity(on[0]);
+            }));
+            add(20, () -> server(level -> {
+                ServerPlayer player = level.getServer().getPlayerList().getPlayers().get(0);
+                player.setGameMode(GameType.SURVIVAL);
+                player.startRiding(on[0], true);
+            }));
+            add(3, () -> {
+                Minecraft mc = Minecraft.getInstance();
+                mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+                mc.player.setYRot(mc.player.getVehicle() == null ? 0 : mc.player.getVehicle().getYRot() + (index > 7 ? 30 : 60));
+                mc.player.setXRot(20);
+                mc.options.keyRight.setDown(true);
+            });
+            add(25, () -> {});
+            add(4, () -> shoot("helm_" + types[index].substring(types[index].indexOf(':') + 1)));
+            add(5, () -> {
+                Minecraft mc = Minecraft.getInstance();
+                mc.options.keyRight.setDown(false);
+                mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+                mc.player.setYRot(mc.player.getVehicle() == null ? 0 : mc.player.getVehicle().getYRot());
+            });
+            if (index == 8) add(4, () -> shoot("helm_first"));
+        }
+    }
+
     /** 이 클라이언트의 사람이 움직이고 도는 배 위에 서 있을 때 배를 기준으로 얼마나 밀리는지 잰다 */
     private static void ride() {
         Ship[] on = new Ship[1];
@@ -317,7 +422,7 @@ public final class Photographer {
                 FakePlayer hand = builder(level, BlockPos.containing(x, SEA + 1, 0));
                 for (double v = bow[0] * 0.65; v > -bow[0] && com.neighborsbear.shipwright.deck.Deck.of(ship).pieces().isEmpty(); v -= 0.5) {
                     for (double h = 1; h >= 0; h -= 0.5) if (com.neighborsbear.shipwright.deck.Deck.of(ship).pieces().isEmpty())
-                        com.neighborsbear.shipwright.deck.DeckEvents.place(hand, ship, new ItemStack(Content.ANCHOR.get()), com.neighborsbear.shipwright.deck.Deck.toWorld(ship, v, 1, h));
+                        com.neighborsbear.shipwright.deck.DeckEvents.place(hand, ship, new ItemStack(Content.ANCHOR.get()), com.neighborsbear.shipwright.deck.Deck.toWorld(ship, v, com.neighborsbear.shipwright.deck.Deck.deckAt(ship, v, h), h));
                 }
             }));
             // 처음 놓은 배는 남쪽(+z)을 본다. h가 양수인 쪽이 서쪽이다.
@@ -367,7 +472,7 @@ public final class Photographer {
                 Object[][] cargo = i == 0 ? new Object[][]{{Items.CHEST, -0.5, 0.5}, {Items.BARREL, -0.5, -0.5}, {Content.ANCHOR.get(), 2.0, 0.0}, {Items.FURNACE, -1.5, -0.5}}
                         : i == 1 ? new Object[][]{{Items.BARREL, 1.0, 0.0}}
                         : new Object[][]{{Items.CHEST, 4.0, 1.0}, {Items.CHEST, 4.0, -1.0}, {Items.FURNACE, 5.0, 1.0}, {Items.CRAFTING_TABLE, 5.0, -1.0}, {Items.LANTERN, 3.0, 1.0}, {Items.JUKEBOX, 3.0, -1.0}, {Items.RED_SHULKER_BOX, 6.0, 1.0}, {Items.BREWING_STAND, 6.0, -1.0}, {Content.ANCHOR.get(), 12.0, 0.0}};
-                for (Object[] one : cargo) com.neighborsbear.shipwright.deck.DeckEvents.place(hand, ship, new ItemStack((Item) one[0]), com.neighborsbear.shipwright.deck.Deck.toWorld(ship, (double) one[1], 1, (double) one[2]));
+                for (Object[] one : cargo) com.neighborsbear.shipwright.deck.DeckEvents.place(hand, ship, new ItemStack((Item) one[0]), com.neighborsbear.shipwright.deck.Deck.toWorld(ship, (double) one[1], com.neighborsbear.shipwright.deck.Deck.deckAt(ship, (double) one[1], (double) one[2]), (double) one[2]));
                 Shipwright.LOGGER.info("[photo] {} deck {} of {}", types[i], com.neighborsbear.shipwright.deck.Deck.of(ship).pieces().size(), com.neighborsbear.shipwright.deck.Deck.limit(ship));
                 // 노 젓는 배와 전열함은 닻이 보이게 둔다
             }

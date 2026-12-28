@@ -26,9 +26,10 @@ public class Rowboat extends Ship implements Paddleable, Seatable, Ability {
             ShipPartEntity.Definition.hull(-1.4F, -DRAFT, 0, 1.5F, DRAFT + DECK),
             ShipPartEntity.Definition.hull(0, -DRAFT, 0, 1.7F, DRAFT + DECK),
             ShipPartEntity.Definition.hull(1.4F, -DRAFT, 0, 1.4F, DRAFT + DECK));
-    // 좌석 높이는 배가 알려 주는 갑판 높이(1.15) 위로 더해진다
+    /** 앉는 널빤지의 높이. 배가 알려 주는 갑판 높이(0.2) 위로 더해진다. */
+    private static final float BENCH = 0.1F;
     private static final List<ShipSeat> SEATS = List.of(
-            ShipSeat.driver(0, -0.1F, DECK - 1.0F, 0), ShipSeat.passenger(1, -1.4F, DECK - 1.0F, 0), ShipSeat.passenger(2, 1.2F, DECK - 1.0F, 0));
+            ShipSeat.driver(0, -0.1F, BENCH, 0), ShipSeat.passenger(1, -1.4F, BENCH, 0), ShipSeat.passenger(2, 1.2F, BENCH, 0));
 
     public Rowboat(EntityType<? extends Boat> type, Level level) {
         super(type, level);

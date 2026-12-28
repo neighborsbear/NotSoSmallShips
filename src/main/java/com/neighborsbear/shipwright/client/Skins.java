@@ -40,7 +40,8 @@ final class Skins {
         return new HullMesh.Skin(plankSprite, logSprite, stripped, side(Blocks.DARK_OAK_PLANKS.asItem(), Blocks.DARK_OAK_PLANKS.defaultBlockState()),
                 side(Blocks.LIGHT_BLUE_STAINED_GLASS.asItem(), Blocks.LIGHT_BLUE_STAINED_GLASS.defaultBlockState()),
                 side(Blocks.BLACK_CONCRETE.asItem(), Blocks.BLACK_CONCRETE.defaultBlockState()), side(Blocks.STRIPPED_SPRUCE_LOG.asItem(), Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState()), sail,
-                paint == null ? plankSprite : Minecraft.getInstance().getTextureAtlas(ATLAS).apply(PAINTED), paint == null ? -1 : paint.getTextureDiffuseColor());
+                paint == null ? plankSprite : Minecraft.getInstance().getTextureAtlas(ATLAS).apply(PAINTED), paint == null ? -1 : paint.getTextureDiffuseColor(),
+                side(Blocks.OCHRE_FROGLIGHT.asItem(), Blocks.OCHRE_FROGLIGHT.defaultBlockState()));
     }
 
     static TextureAtlasSprite sprite(Item item) {

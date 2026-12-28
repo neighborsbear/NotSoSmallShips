@@ -3,13 +3,22 @@
   "package": "com.neighborsbear.shipwright.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "ServerGamePacketListenerMixin", "ShipMixin",
+    "EntityGetterMixin",
+    "EntityMixin",
+    "LivingEntityMixin",
+    "ServerGamePacketListenerMixin",
+    "ShipMixin",
+    "ShipPartMixin",
     "ShipRegistryMixin"
   ],
   "injectors": {
     "defaultRequire": 1
   },
   "client": [
-    "ShipRendererMixin"
+    "CameraMixin",
+    "GameRendererMixin",
+    "HumanoidModelMixin",
+    "ShipRendererMixin",
+    "StandingMixin"
   ]
 }

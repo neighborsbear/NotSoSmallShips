@@ -57,7 +57,8 @@ public class DeckPiece {
     /** 화면을 연 채로 이보다 멀어지면 닫는다 */
     private static final double MENU_REACH = 8;
 
-    final float v, y, h;
+    final float v, h;
+    float y;
     /** 배를 기준으로 돌린 각도 */
     final float turn;
     final ItemStack item;

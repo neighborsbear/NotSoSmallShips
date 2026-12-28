@@ -7,6 +7,7 @@ import com.neighborsbear.shipwright.deck.DeckRide;
 import com.neighborsbear.shipwright.deck.Paint;
 import com.neighborsbear.shipwright.ice.IceBreaking;
 import com.neighborsbear.shipwright.net.Payloads;
+import com.neighborsbear.shipwright.ship.Helm;
 import com.talhanation.smallships.world.entity.ship.Ship;
 import com.talhanation.smallships.world.item.ShipItem;
 import net.minecraft.core.component.DataComponents;
@@ -59,6 +60,12 @@ public abstract class ShipMixin extends Boat {
         Ship ship = (Ship) (Object) this;
         shipwright$ride.moved(ship);
         if (level().isClientSide()) Payloads.placeRiders.accept(ship);
+    }
+
+    /** 모는 사람은 앉은 높이가 아니라 갑판을 딛고 선다 */
+    @Inject(method = "positionRider", at = @At("TAIL"))
+    private void shipwright$stand(Entity rider, Entity.MoveFunction move, CallbackInfo ci) {
+        if (Helm.isSteering(rider)) move.accept(rider, rider.getX(), rider.getY() + rider.getVehicleAttachmentPoint(this).y, rider.getZ());
     }
 
     @Inject(method = "controlShip", at = @At("HEAD"), cancellable = true)

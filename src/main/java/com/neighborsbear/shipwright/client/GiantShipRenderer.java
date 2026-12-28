@@ -5,8 +5,10 @@ import com.mojang.math.Axis;
 import com.neighborsbear.shipwright.build.Woods;
 import com.neighborsbear.shipwright.deck.Paint;
 import com.neighborsbear.shipwright.ship.GiantShip;
+import com.neighborsbear.shipwright.ship.Helm;
 import com.talhanation.smallships.world.entity.ship.Ship;
 import com.talhanation.smallships.world.entity.ship.sail.SailDamage;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -38,10 +40,13 @@ public class GiantShipRenderer<T extends GiantShip> extends OwnHullRenderer<T> {
         pose.mulPose(Axis.YP.rotationDegrees(90));
         SailDamage.State sails = SailDamage.getState(ship);
         int state = sails == SailDamage.State.DESTROYED ? -1 : ship.getSailState();
+        Minecraft mc = Minecraft.getInstance();
+        boolean clearView = mc.player != null && mc.player.getVehicle() == ship && Helm.isSteering(mc.player) && !mc.options.getCameraType().isFirstPerson();
         HullMesh mesh = Meshes.get(ship.design());
         HullMesh.Skin skin = Skins.of(Woods.of(ship), ship.getData(Ship.SAIL_COLOR), Paint.of(ship));
-        mesh.renderFinished(pose.last(), buffers.getBuffer(RenderType.entityCutoutNoCull(Skins.ATLAS)), skin, light, state, sails == SailDamage.State.TORN);
-        HullShape.get(ship, (stack, out) -> mesh.renderFinished(stack.last(), out, skin, light, 0, false)).renderBow(ship, pose.last(), buffers, light);
+        mesh.renderFinished(pose.last(), buffers.getBuffer(RenderType.entityCutoutNoCull(Skins.ATLAS)), skin, light, state, sails == SailDamage.State.TORN, clearView);
+        HullShape.get(ship, (stack, out) -> mesh.renderFinished(stack.last(), out, skin, light, 0, false, false)).renderBow(ship, pose.last(), buffers, light);
+        WheelRenderer.render(ship, pose, buffers, light, partial);
         pose.popPose();
 
         pose.translate(0, ship.getRenderPoseHeight(), 0);

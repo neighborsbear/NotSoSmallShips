@@ -30,6 +30,8 @@ public final class Payloads {
     /** 클라이언트에서만 채워진다. 전용 서버가 화면 클래스를 불러오지 않게 하려는 것이다. */
     public static Consumer<OpenBerth> openScreen = payload -> {};
 
+    /** 클라이언트가 바라보는 것을 찾는 동안만 참 */
+    public static boolean aiming;
     /** 역시 클라이언트에서만 채워진다 */
     public static Consumer<DeckSpots> receiveSpots = payload -> {};
     public static Consumer<Ship> placeRiders = ship -> {};

@@ -5,6 +5,7 @@ import com.mojang.math.Axis;
 import com.neighborsbear.shipwright.build.Woods;
 import com.neighborsbear.shipwright.client.HullShape;
 import com.neighborsbear.shipwright.client.ShipTextures;
+import com.neighborsbear.shipwright.client.WheelRenderer;
 import com.neighborsbear.shipwright.deck.Paint;
 import com.neighborsbear.shipwright.ship.GiantShip;
 import com.neighborsbear.shipwright.ship.Rowboat;
@@ -28,7 +29,7 @@ public abstract class ShipRendererMixin {
     @Redirect(method = "render(Lcom/talhanation/smallships/world/entity/ship/Ship;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
             at = @At(value = "INVOKE", target = "Lcom/talhanation/smallships/client/model/ShipModel;renderType(Lnet/minecraft/resources/ResourceLocation;)Lnet/minecraft/client/renderer/RenderType;"))
     private RenderType shipwright$wood(ShipModel<?> model, ResourceLocation original, Ship ship, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
-        shipwright$bow(model, ship, pose, buffers, light);
+        shipwright$bow(model, ship, pose, buffers, light, partial);
         Item planks = Woods.customOf(ship);
         DyeColor paint = Paint.of(ship);
         return model.renderType(paint != null ? ShipTextures.painted(paint, original) : planks == null ? original : ShipTextures.get(planks, original));
@@ -36,7 +37,7 @@ public abstract class ShipRendererMixin {
 
     /** 모델의 좌표계는 배 좌표를 돌리고 1.3배로 뒤집은 것이다. 모양을 잴 때는 그대로, 그릴 때는 거꾸로 따라간다. */
     @Unique
-    private static void shipwright$bow(ShipModel<?> model, Ship ship, PoseStack pose, MultiBufferSource buffers, int light) {
+    private static void shipwright$bow(ShipModel<?> model, Ship ship, PoseStack pose, MultiBufferSource buffers, int light, float partial) {
         if (ship instanceof GiantShip || ship instanceof Rowboat) return;
         float height = ship.getRenderPoseHeight();
         HullShape shape = HullShape.get(ship, (stack, out) -> {
@@ -52,6 +53,7 @@ public abstract class ShipRendererMixin {
         pose.translate(0, -height, 0);
         pose.mulPose(Axis.YP.rotationDegrees(90));
         shape.renderBow(ship, pose.last(), buffers, light);
+        WheelRenderer.render(ship, pose, buffers, light, partial);
         pose.popPose();
     }
 }

@@ -1,6 +1,7 @@
 package com.neighborsbear.shipwright.deck;
 
 import com.neighborsbear.shipwright.Shipwright;
+import com.neighborsbear.shipwright.ship.GiantShip;
 import com.talhanation.smallships.world.entity.ship.Ship;
 import com.talhanation.smallships.world.entity.ship.hitbox.ShipPartEntity;
 import net.minecraft.network.chat.Component;
@@ -25,6 +26,7 @@ public final class DeckEvents {
     public static void onInteract(PlayerInteractEvent.EntityInteractSpecific event) {
         Player player = event.getEntity();
         ItemStack stack = event.getItemStack();
+        if (ShipPartEntity.resolve(event.getTarget()) instanceof GiantShip giant) giant.touch(event.getTarget().position().add(event.getLocalPos()));
         if (!player.isSecondaryUseActive() || stack.isEmpty() || !(ShipPartEntity.resolve(event.getTarget()) instanceof Ship ship)) return;
         if (ship.isLocked() || ship.isSinking() || ship.isSunken() || ship.isInDockyardWork()) return;
         boolean done = stack.getItem() instanceof DyeItem || stack.getItem() instanceof AxeItem ? paint(player, ship, stack, event)
@@ -60,7 +62,7 @@ public final class DeckEvents {
         Vec3 local = Deck.toLocal(ship, at);
         // 반 블록 칸에 맞춘다
         float v = Math.round(local.x * 2) / 2F, h = Math.round(local.z * 2) / 2F;
-        float y = Deck.deckAt(ship, v, h);
+        float y = ship instanceof GiantShip giant ? giant.design().grid.floorBelow(v, local.y, h) : Deck.deckAt(ship, v, h);
         Deck deck = Deck.of(ship);
         String problem = deck.pieces.size() >= Deck.limit(ship) ? "deck_full"
                 : Float.isNaN(y) || !deck.isFree(ship, v, y, h) ? "deck_blocked"

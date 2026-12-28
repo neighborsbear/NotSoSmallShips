@@ -24,6 +24,7 @@ import com.talhanation.smallships.world.dockyard.DockyardRecipeManager;
 import com.talhanation.smallships.world.entity.ship.Ship;
 import com.talhanation.smallships.world.entity.ship.hitbox.ShipPartEntity;
 import com.talhanation.smallships.world.entity.ship.seat.ShipSeat;
+import com.neighborsbear.shipwright.ship.Helm;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -208,7 +209,7 @@ public class ShipTests {
 
     private static void put(GameTestHelper helper, ServerPlayer player, Ship ship, ItemStack stack, double v, double h) {
         int before = Deck.of(ship).pieces().size();
-        DeckEvents.place(player, ship, stack, Deck.toWorld(ship, v, 1, h));
+        DeckEvents.place(player, ship, stack, Deck.toWorld(ship, v, Deck.deckAt(ship, v, h), h));
         helper.assertTrue(Deck.of(ship).pieces().size() == before + 1, "could not place " + stack + " on the deck, deck " + Deck.deckAt(ship, v, h) + " free " + Deck.of(ship).isFree(ship, v, Deck.deckAt(ship, v, h), h) + " count " + before + "/" + Deck.limit(ship));
     }
 
@@ -225,15 +226,17 @@ public class ShipTests {
         helper.assertTrue(Math.abs(back.x - 5) < 0.01 && Math.abs(back.z + 1.5) < 0.01, "ship coordinates do not round trip");
         ItemStack box = new ItemStack(Items.BLUE_SHULKER_BOX);
         box.set(net.minecraft.core.component.DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(List.of(new ItemStack(Items.MAP, 5))));
-        put(helper, player, ship, new ItemStack(Items.CHEST), 5, 0);
-        put(helper, player, ship, new ItemStack(Items.FURNACE), 4, 0);
-        put(helper, player, ship, new ItemStack(Items.BREWING_STAND), 3, 0);
-        put(helper, player, ship, box, 5, 1.5);
-        put(helper, player, ship, new ItemStack(Items.CRAFTING_TABLE), 4, 1.5);
+        put(helper, player, ship, new ItemStack(Items.CHEST), 5, -2);
+        put(helper, player, ship, new ItemStack(Items.FURNACE), 4, -2);
+        put(helper, player, ship, new ItemStack(Items.BREWING_STAND), 3, -2);
+        put(helper, player, ship, box, 5, 2);
+        put(helper, player, ship, new ItemStack(Items.CRAFTING_TABLE), 4, 2);
         int count = Deck.of(ship).pieces().size();
-        DeckEvents.place(player, ship, new ItemStack(Items.BARREL), Deck.toWorld(ship, 5, 1, 0));
-        DeckEvents.place(player, ship, new ItemStack(Items.BARREL), Deck.toWorld(ship, 0.5, 1, 0));
-        DeckEvents.place(player, ship, new ItemStack(Items.BARREL), Deck.toWorld(ship, 5, 1, 9));
+        DeckEvents.place(player, ship, new ItemStack(Items.BARREL), Deck.toWorld(ship, 5, 4, -2));
+        // 계단 구멍 위에는 못 놓는다
+        DeckEvents.place(player, ship, new ItemStack(Items.BARREL), Deck.toWorld(ship, 5, 4, 0));
+        DeckEvents.place(player, ship, new ItemStack(Items.BARREL), Deck.toWorld(ship, 0.5, 4, 0));
+        DeckEvents.place(player, ship, new ItemStack(Items.BARREL), Deck.toWorld(ship, 5, 4, 9));
         helper.assertTrue(Deck.of(ship).pieces().size() == count, "placed into a block, a mast or the sea");
         helper.assertFalse(DeckEvents.place(player, ship, new ItemStack(Items.TNT), Deck.toWorld(ship, 6, 1, 0)), "TNT is not deck cargo");
         var pieces = Deck.of(ship).pieces();
@@ -245,6 +248,9 @@ public class ShipTests {
         pieces.get(2).slots().setItem(4, new ItemStack(Items.BLAZE_POWDER));
         helper.assertTrue(pieces.get(3).slots().getItem(0).getCount() == 5, "shulker contents lost");
         // 청크가 늦게 돌기 시작할 수 있어 배가 실제로 지낸 시간을 센다
+        // 선실 바닥에도 놓인다
+        DeckEvents.place(player, ship, new ItemStack(Items.BARREL), Deck.toWorld(ship, -5, 1, 2));
+        helper.assertTrue(Deck.of(ship).pieces().size() == count + 1, "could not furnish the hold");
         helper.startSequence().thenWaitUntil(() -> helper.assertTrue(ship.tickCount > 430, "still smelting")).thenExecute(() -> {
             helper.assertTrue(pieces.get(1).slots().getItem(2).is(Items.IRON_INGOT) && pieces.get(1).slots().getItem(2).getCount() == 2, "furnace made " + pieces.get(1).slots().getItem(2));
             var potion = pieces.get(2).slots().getItem(0).get(net.minecraft.core.component.DataComponents.POTION_CONTENTS);
@@ -253,7 +259,7 @@ public class ShipTests {
             ship.setPos(ship.getX() + 3, ship.getY(), ship.getZ());
         }).thenIdle(3).thenExecute(() -> {
             var at = pieces.get(0).entity();
-            helper.assertTrue(at != null && at.position().distanceTo(Deck.toWorld(ship, 5, at.getY() - ship.getY(), 0)) < 0.3, "chest left behind");
+            helper.assertTrue(at != null && at.position().distanceTo(Deck.toWorld(ship, 5, at.getY() - ship.getY(), -2)) < 0.3, "chest left behind");
             player.setPos(at.position());
             at.interact(player, InteractionHand.MAIN_HAND);
             helper.assertTrue(player.containerMenu instanceof net.minecraft.world.inventory.ChestMenu, "chest did not open");
@@ -267,7 +273,7 @@ public class ShipTests {
             CompoundTag saved = ship.saveWithoutId(new CompoundTag());
             copy.load(saved);
             var loaded = Deck.of(copy).pieces();
-            helper.assertTrue(loaded.size() == 5 && loaded.get(0).slots().getItem(0).getCount() == 7 && loaded.get(3).slots().getItem(0).is(Items.MAP), "deck not saved");
+            helper.assertTrue(loaded.size() == 6 && loaded.get(0).slots().getItem(0).getCount() == 7 && loaded.get(3).slots().getItem(0).is(Items.MAP), "deck not saved");
             copy.remove(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
             ship.discard();
         }).thenIdle(3).thenExecute(() -> {
@@ -349,6 +355,93 @@ public class ShipTests {
             pig.discard();
             ship.discard();
         }).thenSucceed();
+    }
+
+    /** 거대한 배의 선실, 계단, 선장실 문, 줄사다리를 배가 어느 쪽을 보고 있든 실제로 지나갈 수 있는지 걸어 본다 */
+    @GameTest(template = "empty", timeoutTicks = 600, batch = "inside")
+    public static void walkInside(GameTestHelper helper) {
+        BlockPos center = pool(helper, 29, 40, 5, Blocks.WATER.defaultBlockState());
+        ServerLevel level = helper.getLevel();
+        for (String type : new String[]{"shipwright:ship_of_the_line", "shipwright:treasure_ship"}) {
+            GiantShip ship = (GiantShip) afloat(helper, type, center);
+            var d = ship.design();
+            float stern = -d.length / 2 + d.sternLength, fore = d.length / 2 - d.foreLength, side = (d.stairsFrom() + d.stairsTo()) / 2;
+            for (float yaw : new float[]{0, 23, 45, 118, 270}) {
+                ship.setYRot(yaw);
+                var walker = net.minecraft.world.entity.EntityType.ZOMBIE.create(level);
+                walker.setNoAi(true);
+                float hatch = d.hatches[0];
+                // 아래 선실에서 계단으로 갑판에 올라, 이물 갑판을 거쳐 고물 갑판까지
+                walker.setPos(Deck.toWorld(ship, hatch - 5, d.floor + 0.01, 0));
+                walk(helper, ship, walker, yaw, new double[][]{{hatch + 0.8, d.deck, 0}, {hatch + 0.8, d.deck, side}, {fore + 1.5, d.foreDeck, side}, {hatch + 0.8, d.deck, side}, {stern + 4, d.deck, side}, {stern - 1.5, d.sternDeck, side}});
+                // 갑판에서 선장실 문으로
+                walker.setPos(Deck.toWorld(ship, stern + 3, d.deck + 0.01, 0));
+                walk(helper, ship, walker, yaw, new double[][]{{stern - 1.2, d.deck, 0}});
+                // 선실 벽은 막혀 있다
+                walker.setPos(Deck.toWorld(ship, d.gateV - 3, d.floor + 0.01, 1.5));
+                for (int n = 0; n < 200; n++) walker.move(net.minecraft.world.entity.MoverType.SELF, Deck.toWorld(ship, 0.01 * (n % 3), -0.1, 0.2).subtract(ship.position()));
+                Vec3 at = Deck.toLocal(ship, walker.position());
+                helper.assertTrue(Math.abs(at.z) < d.beam / 2 && Math.abs(at.y - d.floor) < 0.02, type + " yaw " + yaw + " went through the wall to " + at);
+                // 물에서 줄사다리를 타고 뱃전 문으로
+                walker.setPos(Deck.toWorld(ship, d.gateV, -0.5, d.ladderSide() + 0.8));
+                helper.assertTrue(level.noCollision(walker), type + " ladder is blocked at yaw " + yaw + " " + walker.getBoundingBox() + " ship " + ship.position() + " hull " + com.neighborsbear.shipwright.ship.Hulls.shapes(level, walker, walker.getBoundingBox()) + " blocks " + level.noBlockCollision(walker, walker.getBoundingBox()) + " others " + level.getEntities(walker, walker.getBoundingBox()));
+                helper.assertTrue(walker.onClimbable(), type + " no ladder at yaw " + yaw);
+                for (int n = 0; n < 60 && Deck.toLocal(ship, walker.position()).y < d.deck; n++) walker.move(net.minecraft.world.entity.MoverType.SELF, Deck.toWorld(ship, 0, walker.onClimbable() ? 0.12 : 0, -0.1).subtract(ship.position()));
+                walk(helper, ship, walker, yaw, new double[][]{{d.gateV, d.deck, d.beam / 2 - 2}});
+                walker.discard();
+            }
+            helper.assertTrue(Float.isNaN(d.grid.floorBelow(d.hatches[0] - 1, d.deck, 0)) && d.grid.floorBelow(stern + 4, d.floor + 0.1, 1.5) == d.floor, type + " floors");
+            ship.discard();
+        }
+        helper.succeed();
+    }
+
+    private static void walk(GameTestHelper helper, Ship ship, net.minecraft.world.entity.LivingEntity walker, float yaw, double[][] path) {
+        for (double[] to : path) {
+            Vec3 at = Deck.toLocal(ship, walker.position());
+            for (int n = 0; n < 400 && (Math.hypot(at.x - to[0], at.z - to[2]) > 0.25 || Math.abs(at.y - to[1]) > 0.02); n++) {
+                double dv = to[0] - at.x, dh = to[2] - at.z, far = Math.max(0.2, Math.hypot(dv, dh));
+                walker.move(net.minecraft.world.entity.MoverType.SELF, Deck.toWorld(ship, dv / far * 0.2, -0.1, dh / far * 0.2).subtract(ship.position()));
+                at = Deck.toLocal(ship, walker.position());
+            }
+            helper.assertTrue(Math.hypot(at.x - to[0], at.z - to[2]) <= 0.25 && Math.abs(at.y - to[1]) <= 0.02, ship.getType() + " yaw " + yaw + " stuck at " + at + " on the way to " + java.util.Arrays.toString(to));
+        }
+    }
+
+    /** 타륜을 눌러야 키를 잡고, 다른 곳을 누르면 자리에 앉고, 선실에서는 앉지 않는다 */
+    @GameTest(template = "empty", timeoutTicks = 600, batch = "helm")
+    public static void steerByWheel(GameTestHelper helper) {
+        BlockPos center = pool(helper, 30, 24, 5, Blocks.WATER.defaultBlockState());
+        GiantShip ship = (GiantShip) afloat(helper, "shipwright:ship_of_the_line", center);
+        var d = ship.design();
+        ServerPlayer player = player(helper, center);
+        Vec3 wheel = Deck.toWorld(ship, Helm.seat(ship).v() + Helm.AHEAD, d.sternDeck + 1, 0);
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(ship.tickCount > 5, "ship not ticking")).thenExecute(() -> {
+            player.setPos(Deck.toWorld(ship, 0, d.floor + 0.01, 1.5));
+            // 앉지 않으면 Small Ships가 짐칸을 연다. 시험용 사람은 화면을 열 수 없어서 앉을 수 있는지만 묻는다.
+            ship.touch(Deck.toWorld(ship, 0, d.floor + 1, 4));
+            helper.assertTrue(!ship.canAddPassenger(player), "sat down from inside the hold");
+        }).thenIdle(2).thenExecute(() -> {
+            player.setPos(Deck.toWorld(ship, 0, 0, 7));
+            touch(player, ship, Deck.toWorld(ship, 0, 1, 4.5));
+            helper.assertTrue(player.getVehicle() == ship && !Helm.isSteering(player), "outside click should take a seat, not the helm");
+            player.stopRiding();
+        }).thenIdle(2).thenExecute(() -> {
+            player.setPos(Deck.toWorld(ship, Helm.seat(ship).v() - 0.5, d.sternDeck + 0.01, 0));
+            touch(player, ship, wheel);
+            helper.assertTrue(Helm.isSteering(player), "wheel does not take the helm");
+            ship.positionRider(player);
+            double feet = player.getY() - ship.getY();
+            helper.assertTrue(Math.abs(feet - d.sternDeck) < 0.05, "helmsman stands at " + feet);
+            player.stopRiding();
+            ship.discard();
+        }).thenSucceed();
+    }
+
+    private static void touch(ServerPlayer player, Ship ship, Vec3 at) {
+        ShipPartEntity part = ship.level().getEntitiesOfClass(ShipPartEntity.class, new net.minecraft.world.phys.AABB(at, at).inflate(2), one -> one.getParent() == ship && !one.isMast()).get(0);
+        if (net.neoforged.neoforge.common.CommonHooks.onInteractEntityAt(player, part, at.subtract(part.position()), InteractionHand.MAIN_HAND) == null
+                && !part.interactAt(player, at.subtract(part.position()), InteractionHand.MAIN_HAND).consumesAction()) part.interact(player, InteractionHand.MAIN_HAND);
     }
 
     /** 물가에 남겨진 건조대는 사람이 다가오면 짓다 만 배가 되고, 이어서 지을 수 있다 */

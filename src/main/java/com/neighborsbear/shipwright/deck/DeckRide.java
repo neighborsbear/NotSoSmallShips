@@ -2,6 +2,9 @@ package com.neighborsbear.shipwright.deck;
 
 import com.neighborsbear.shipwright.build.SiteLayout;
 import com.neighborsbear.shipwright.net.Payloads;
+import com.neighborsbear.shipwright.ship.GiantShip;
+import com.neighborsbear.shipwright.ship.HullDesign;
+import com.neighborsbear.shipwright.ship.Hulls;
 import com.talhanation.smallships.world.entity.ship.Ship;
 import com.talhanation.smallships.world.entity.ship.hitbox.ShipPartEntity;
 import net.minecraft.server.level.ServerPlayer;
@@ -33,7 +36,7 @@ import java.util.WeakHashMap;
 public final class DeckRide {
     /** 뛰어올라도 이 높이까지는 배에 탄 것으로 본다 */
     private static final double JUMP = 3;
-    private static final int REPORT_TICKS = 5, AFTER_STOP = 20;
+    private static final int REPORT_TICKS = 10, AFTER_STOP = 20;
 
     private record Report(Ship ship, Vec3 local, long time) {}
 
@@ -62,10 +65,13 @@ public final class DeckRide {
             return;
         }
         Level level = ship.level();
-        boolean moving = dx * dx + dz * dz > 1.0E-8 || Math.abs(turn) > 1.0E-3;
+        // 물결에 조금씩 오르내릴 때도 옮겨야 바닥에 박혀 빠지지 않는다
+        boolean moving = dx * dx + dy * dy + dz * dz > 1.0E-14 || Math.abs(turn) > 1.0E-3;
         if (moving) lastMoved = level.getGameTime();
-        if (level.getGameTime() - lastMoved > AFTER_STOP) {
-            aboard.clear();
+        // 거대한 배의 서버는 멈춰 있을 때도 누가 어디 서 있는지 알아야 벽에 부딪힌 것으로 잘못 보지 않는다
+        boolean still = level.getGameTime() - lastMoved > AFTER_STOP;
+        if (still && !(level.isClientSide() && ship instanceof GiantShip && level.getGameTime() % 4 == 0)) {
+            if (!(ship instanceof GiantShip)) aboard.clear();
             return;
         }
 
@@ -83,7 +89,8 @@ public final class DeckRide {
         List<Payloads.Spot> spots = new ArrayList<>();
         double cos = Math.cos(Math.toRadians(-turn)), sin = Math.sin(Math.toRadians(-turn));
         for (Entity entity : level.getEntities(ship, around.inflate(0.5).expandTowards(0, JUMP, 0), DeckRide::rides)) {
-            if (!stands(entity, hull, before.contains(entity.getId()))) continue;
+            boolean stood = before.contains(entity.getId());
+            if (!(ship instanceof GiantShip giant ? within(giant.design(), entity, new Vec3(oldX, oldY, oldZ), oldYaw, stood) : stands(entity, hull, stood))) continue;
             aboard.add(entity.getId());
             if (entity instanceof ServerPlayer) {
                 Report report = REPORTS.get(entity);
@@ -96,6 +103,7 @@ public final class DeckRide {
             // 부두나 절벽에 막히면 배만 지나간다
             if (level.noBlockCollision(entity, entity.getBoundingBox().move(to.subtract(entity.position())).deflate(1.0E-4))) {
                 entity.setPos(to);
+                if (ship instanceof GiantShip giant && Math.abs(turn) > 0) unstick(giant, entity);
                 entity.setYRot(entity.getYRot() + turn);
                 if (entity instanceof LivingEntity living) {
                     living.setYHeadRot(living.getYHeadRot() + turn);
@@ -114,6 +122,26 @@ public final class DeckRide {
         if (entity.isPassenger() || entity.isSpectator() || entity.noPhysics && !(entity instanceof Player)) return false;
         if (entity instanceof Player player) return !player.getAbilities().flying && !player.isFallFlying() && !player.isSleeping();
         return entity instanceof LivingEntity || entity instanceof ItemEntity || entity instanceof ExperienceOrb;
+    }
+
+    private static boolean within(HullDesign design, Entity entity, Vec3 ship, float yaw, boolean before) {
+        double angle = Math.toRadians(-yaw - 90), sin = Math.sin(angle), cos = Math.cos(angle);
+        double rx = entity.getX() - ship.x, rz = entity.getZ() - ship.z;
+        return design.aboard(rx * cos - rz * sin, entity.getY() - ship.y, rx * sin + rz * cos, before && !entity.isInWater() ? JUMP : 0.1);
+    }
+
+    /** 벽에 붙어 선 채 배가 돌면 벽 조각의 모서리에 살짝 박힌다. 그대로 두면 벽을 뚫을 수 있어서 가장 가까운 빈자리로 뺀다. */
+    private static void unstick(GiantShip ship, Entity entity) {
+        AABB box = entity.getBoundingBox().deflate(1.0E-3);
+        if (Hulls.shapes(entity.level(), entity, box).isEmpty()) return;
+        for (double far = 0.03; far < 0.5; far += 0.03) {
+            for (int i = 0; i < 16; i++) {
+                double dx = Math.cos(i * Math.PI / 8) * far, dz = Math.sin(i * Math.PI / 8) * far;
+                if (!Hulls.shapes(entity.level(), entity, box.move(dx, 0, dz)).isEmpty()) continue;
+                entity.setPos(entity.getX() + dx, entity.getY(), entity.getZ() + dz);
+                return;
+            }
+        }
     }
 
     /** 옮기기 전의 배 위에 서 있거나, 그 위에서 뛰어오른 채인지 */
@@ -145,6 +173,8 @@ public final class DeckRide {
     public static Ship under(ServerPlayer player) {
         Report report = REPORTS.get(player);
         if (report != null && !report.ship.isRemoved() && report.ship.level() == player.level() && player.level().getGameTime() - report.time <= REPORT_TICKS) return report.ship;
+        GiantShip giant = Hulls.under(player);
+        if (giant != null) return giant;
         AABB below = player.getBoundingBox().inflate(0.3).expandTowards(0, -JUMP, 0);
         for (ShipPartEntity part : player.level().getEntitiesOfClass(ShipPartEntity.class, below)) if (!part.isMast()) return part.getParent();
         return null;
