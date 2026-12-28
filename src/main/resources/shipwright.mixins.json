@@ -3,7 +3,7 @@
   "package": "com.neighborsbear.shipwright.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "ShipMixin",
+    "ServerGamePacketListenerMixin", "ShipMixin",
     "ShipRegistryMixin"
   ],
   "injectors": {

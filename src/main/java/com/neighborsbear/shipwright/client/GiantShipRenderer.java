@@ -38,8 +38,10 @@ public class GiantShipRenderer<T extends GiantShip> extends OwnHullRenderer<T> {
         pose.mulPose(Axis.YP.rotationDegrees(90));
         SailDamage.State sails = SailDamage.getState(ship);
         int state = sails == SailDamage.State.DESTROYED ? -1 : ship.getSailState();
-        Meshes.get(ship.design()).renderFinished(pose.last(), buffers.getBuffer(RenderType.entityCutoutNoCull(Skins.ATLAS)),
-                Skins.of(Woods.of(ship), ship.getData(Ship.SAIL_COLOR), Paint.of(ship)), light, state, sails == SailDamage.State.TORN);
+        HullMesh mesh = Meshes.get(ship.design());
+        HullMesh.Skin skin = Skins.of(Woods.of(ship), ship.getData(Ship.SAIL_COLOR), Paint.of(ship));
+        mesh.renderFinished(pose.last(), buffers.getBuffer(RenderType.entityCutoutNoCull(Skins.ATLAS)), skin, light, state, sails == SailDamage.State.TORN);
+        HullShape.get(ship, (stack, out) -> mesh.renderFinished(stack.last(), out, skin, light, 0, false)).renderBow(ship, pose.last(), buffers, light);
         pose.popPose();
 
         pose.translate(0, ship.getRenderPoseHeight(), 0);

@@ -4,9 +4,11 @@ import com.neighborsbear.shipwright.Shipwright;
 import com.neighborsbear.shipwright.build.BerthBlockEntity;
 import com.neighborsbear.shipwright.build.StagePlan;
 import com.neighborsbear.shipwright.build.Woods;
+import com.neighborsbear.shipwright.deck.DeckRide;
 import com.talhanation.smallships.api.ShipRegistry;
 import com.talhanation.smallships.api.ShipType;
 import com.talhanation.smallships.world.dockyard.DockyardRecipeManager;
+import com.talhanation.smallships.world.entity.ship.Ship;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -14,7 +16,10 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -24,6 +29,10 @@ import java.util.function.Consumer;
 public final class Payloads {
     /** 클라이언트에서만 채워진다. 전용 서버가 화면 클래스를 불러오지 않게 하려는 것이다. */
     public static Consumer<OpenBerth> openScreen = payload -> {};
+
+    /** 역시 클라이언트에서만 채워진다 */
+    public static Consumer<DeckSpots> receiveSpots = payload -> {};
+    public static Consumer<Ship> placeRiders = ship -> {};
 
     public record Entry(ResourceLocation ship, StagePlan plan) {
         public static final StreamCodec<ByteBuf, Entry> CODEC = StreamCodec.composite(
@@ -60,9 +69,39 @@ public final class Payloads {
         }
     }
 
+    /** 클라이언트 -> 서버: 움직이는 배 위에서 내가 선 자리(배 좌표) */
+    public record DeckReport(int ship, Vector3f at) implements CustomPacketPayload {
+        public static final Type<DeckReport> TYPE = new Type<>(Shipwright.id("deck_report"));
+        public static final StreamCodec<ByteBuf, DeckReport> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, DeckReport::ship, ByteBufCodecs.VECTOR3F, DeckReport::at, DeckReport::new);
+
+        @Override
+        public Type<DeckReport> type() {
+            return TYPE;
+        }
+    }
+
+    public record Spot(int entity, Vector3f at) {
+        public static final StreamCodec<ByteBuf, Spot> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Spot::entity, ByteBufCodecs.VECTOR3F, Spot::at, Spot::new);
+    }
+
+    /** 서버 -> 클라이언트: 움직이는 배 위에 있는 이들의 자리 */
+    public record DeckSpots(int ship, List<Spot> spots) implements CustomPacketPayload {
+        public static final Type<DeckSpots> TYPE = new Type<>(Shipwright.id("deck_spots"));
+        public static final StreamCodec<ByteBuf, DeckSpots> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, DeckSpots::ship, Spot.CODEC.apply(ByteBufCodecs.list()), DeckSpots::spots, DeckSpots::new);
+
+        @Override
+        public Type<DeckSpots> type() {
+            return TYPE;
+        }
+    }
+
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("1");
+        var registrar = event.registrar("2");
         registrar.playToClient(OpenBerth.TYPE, OpenBerth.CODEC, (payload, context) -> openScreen.accept(payload));
+        registrar.playToClient(DeckSpots.TYPE, DeckSpots.CODEC, (payload, context) -> receiveSpots.accept(payload));
+        registrar.playToServer(DeckReport.TYPE, DeckReport.CODEC, (payload, context) -> {
+            if (context.player() instanceof ServerPlayer player) DeckRide.report(player, payload.ship(), new Vec3(payload.at()));
+        });
         registrar.playToServer(BerthAction.TYPE, BerthAction.CODEC, (payload, context) -> {
             if (!(context.player() instanceof ServerPlayer player) || !player.level().isLoaded(payload.pos())) return;
             if (!(player.level().getBlockEntity(payload.pos()) instanceof BerthBlockEntity berth)) return;

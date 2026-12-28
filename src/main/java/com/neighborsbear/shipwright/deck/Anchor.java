@@ -29,11 +29,18 @@ public final class Anchor {
         return depth(ship) > 0;
     }
 
-    /** 닻줄이 내려가는 뱃머리 자리 */
-    public static float bow(Ship ship) {
-        float bow = 1;
-        for (ShipPartEntity.Definition part : ship.getParts()) if (!part.mast()) bow = Math.max(bow, part.v() + part.width() / 2);
-        return bow;
+    /** 닻은 단 자리에서 가까운 쪽 뱃전에 걸린다. 1이면 h가 양수인 쪽. */
+    public static int side(double h) {
+        return h >= 0 ? 1 : -1;
+    }
+
+    /** 충돌 상자로 본 그 자리의 뱃전. 화면에서는 실제로 그려진 선체를 먼저 따른다. */
+    public static float rail(Ship ship, double v) {
+        float edge = 0.5F;
+        for (ShipPartEntity.Definition part : ship.getParts()) {
+            if (!part.mast() && Math.abs(part.v() - v) <= part.width() / 2 + 0.1F) edge = Math.max(edge, Math.abs(part.h()) + part.width() / 2);
+        }
+        return edge;
     }
 
     static void use(ServerPlayer player, Ship ship, DeckPiece piece) {
@@ -44,7 +51,7 @@ public final class Anchor {
             player.displayClientMessage(Component.translatable("message.shipwright.anchor_up"), true);
             return;
         }
-        float depth = measure(ship);
+        float depth = measure(ship, piece);
         if (depth <= 0) {
             player.displayClientMessage(Component.translatable("message.shipwright.anchor_deep"), true);
             return;
@@ -71,10 +78,10 @@ public final class Anchor {
         return tied;
     }
 
-    static float measure(Ship ship) {
+    private static float measure(Ship ship, DeckPiece piece) {
         Level level = ship.level();
-        Vec3 bow = Deck.toWorld(ship, bow(ship) + 0.3, 0, 0);
-        BlockPos top = BlockPos.containing(bow.x, ship.getY() - 0.2, bow.z);
+        Vec3 drop = Deck.toWorld(ship, piece.v, 0, side(piece.h) * (rail(ship, piece.v) + 0.3));
+        BlockPos top = BlockPos.containing(drop.x, ship.getY() - 0.2, drop.z);
         for (int d = 0; d < MAX_DEPTH; d++) {
             BlockPos at = top.below(d);
             if (level.isOutsideBuildHeight(at)) return 0;

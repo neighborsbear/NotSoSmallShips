@@ -50,6 +50,17 @@ for y in range(16):
         line+=c
     rows.append(line)
 png(A+'textures/block/painted_planks.png',rows,{'a':h('ffffff'),'b':h('f0f0f0'),'c':h('e0e0e0'),'d':h('b4b4b4')})
+# 쇄빙 선수의 철판: 테두리에 못을 박은 두 장짜리 판
+def platepx(x,y):
+    if y in (0,8): return 'a'
+    if y in (7,15): return 'd'
+    if x==(15 if y<8 else 7): return 'd'
+    if x==(0 if y<8 else 8): return 'a'
+    if (y%8) in (2,5) and x%8 in (2,5) and x%16 in ((2,13) if y<8 else (5,10)): return 'e' if (y%8)==2 else 'd'
+    return 'b' if (x*5+y*3)%7 else 'c'
+rows=[''.join(platepx(x,y) for x in range(16)) for y in range(16)]
+png(A+'textures/block/icebreaker_plate.png',rows,{'a':h('d3d7da'),'b':h('a3a8ad'),'c':h('979ca2'),'d':h('6a7077'),'e':h('eceff1')})
+png(A+'textures/block/reinforced_icebreaker_plate.png',rows,{'a':h('5a616c'),'b':h('3a404a'),'c':h('343a43'),'d':h('1f242b'),'e':h('6fe6da')})
 # 건조대: 작업대 다리 위에 판자, 그 위에 작은 배 골조
 def el(f,t,tex,**k): return {'from':f,'to':t,'faces':{d:{'texture':tex} for d in ('north','south','east','west','up','down')}}
 els=[el([0,11,0],[16,13,16],'#planks')]+[el([x,0,z],[x+3,11,z+3],'#log') for x in (1,12) for z in (1,12)]+[el([2,4,2],[14,5,14],'#planks'),

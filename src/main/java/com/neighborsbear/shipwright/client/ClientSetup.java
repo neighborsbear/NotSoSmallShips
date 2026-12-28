@@ -17,6 +17,8 @@ import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 public final class ClientSetup {
     @SubscribeEvent
     public static void setup(FMLClientSetupEvent event) {
+        Payloads.receiveSpots = DeckRiders::receive;
+        Payloads.placeRiders = DeckRiders::place;
         Payloads.openScreen = payload -> Minecraft.getInstance().setScreen(new BerthScreen(payload));
     }
 
@@ -32,7 +34,10 @@ public final class ClientSetup {
 
     @SubscribeEvent
     public static void reload(RegisterClientReloadListenersEvent event) {
-        event.registerReloadListener((ResourceManagerReloadListener) manager -> ShipTextures.clear());
+        event.registerReloadListener((ResourceManagerReloadListener) manager -> {
+            ShipTextures.clear();
+            HullShape.clear();
+        });
     }
 
     private ClientSetup() {

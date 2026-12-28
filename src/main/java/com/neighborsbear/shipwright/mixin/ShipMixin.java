@@ -3,8 +3,10 @@ package com.neighborsbear.shipwright.mixin;
 import com.neighborsbear.shipwright.build.Woods;
 import com.neighborsbear.shipwright.deck.Anchor;
 import com.neighborsbear.shipwright.deck.Deck;
+import com.neighborsbear.shipwright.deck.DeckRide;
 import com.neighborsbear.shipwright.deck.Paint;
 import com.neighborsbear.shipwright.ice.IceBreaking;
+import com.neighborsbear.shipwright.net.Payloads;
 import com.talhanation.smallships.world.entity.ship.Ship;
 import com.talhanation.smallships.world.item.ShipItem;
 import net.minecraft.core.component.DataComponents;
@@ -23,6 +25,7 @@ import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -46,6 +49,16 @@ public abstract class ShipMixin extends Boat {
     @Inject(method = "tickBreakThrough", at = @At("HEAD"))
     private void shipwright$breakIce(CallbackInfo ci) {
         IceBreaking.tick((Ship) (Object) this);
+    }
+
+    @Unique
+    private final DeckRide shipwright$ride = new DeckRide();
+
+    @Inject(method = "moveParts", at = @At("TAIL"))
+    private void shipwright$carry(CallbackInfo ci) {
+        Ship ship = (Ship) (Object) this;
+        shipwright$ride.moved(ship);
+        if (level().isClientSide()) Payloads.placeRiders.accept(ship);
     }
 
     @Inject(method = "controlShip", at = @At("HEAD"), cancellable = true)

@@ -8,6 +8,7 @@ import com.neighborsbear.shipwright.build.BuildSite;
 import com.neighborsbear.shipwright.build.Need;
 import com.neighborsbear.shipwright.deck.Paint;
 import com.neighborsbear.shipwright.deck.DeckEvents;
+import com.neighborsbear.shipwright.deck.DeckRide;
 import com.neighborsbear.shipwright.deck.DeckBlock;
 import com.neighborsbear.shipwright.deck.Deck;
 import com.neighborsbear.shipwright.deck.Anchor;
@@ -307,6 +308,45 @@ public class ShipTests {
             windlass.interact(player, InteractionHand.MAIN_HAND);
             helper.assertFalse(Anchor.isDown(ship), "anchor not up");
             boat.discard();
+            ship.discard();
+        }).thenSucceed();
+    }
+
+    /** 움직이고 도는 배의 갑판에 선 동물과 물건이 제자리를 지키고, 사람은 날고 있는 것으로 세지 않는다 */
+    @GameTest(template = "empty", timeoutTicks = 600, batch = "ride")
+    public static void deckCarries(GameTestHelper helper) {
+        BlockPos center = pool(helper, 28, 40, 5, Blocks.WATER.defaultBlockState());
+        ServerLevel level = helper.getLevel();
+        Ship ship = afloat(helper, "shipwright:ship_of_the_line", center);
+        ServerPlayer player = player(helper, center);
+        var pig = net.minecraft.world.entity.EntityType.PIG.create(level);
+        pig.setNoAi(false);
+        pig.goalSelector.removeAllGoals(goal -> true);
+        pig.addTag("smallships_stay_on_deck");
+        Vec3[] before = new Vec3[3];
+        double[] deck = new double[1];
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(ship.tickCount > 40, "ship not ticking")).thenExecute(() -> {
+            deck[0] = Deck.deckAt(ship, 4, 1);
+            pig.setPos(Deck.toWorld(ship, 4, deck[0] + 0.01, 1));
+            level.addFreshEntity(pig);
+            ItemEntity item = new ItemEntity(level, 0, 0, 0, new ItemStack(Items.DIAMOND), 0, 0, 0);
+            item.setPos(Deck.toWorld(ship, 4, deck[0] + 0.01, -1));
+            level.addFreshEntity(item);
+            player.setPos(Deck.toWorld(ship, 3, deck[0] + 0.01, 0));
+            helper.assertTrue(DeckRide.under(player) == ship, "deck is not ground");
+        }).thenIdle(10).thenExecute(() -> {
+            before[0] = Deck.toLocal(ship, pig.position());
+            before[1] = ship.position();
+        }).thenExecuteFor(40, () -> {
+            ship.setSpeed(0.25F);
+            ship.setYRot(ship.getYRot() + 1);
+        }).thenExecute(() -> {
+            Vec3 now = Deck.toLocal(ship, pig.position());
+            helper.assertTrue(ship.position().distanceTo(before[1]) > 4, "ship moved only " + ship.position().distanceTo(before[1]));
+            helper.assertTrue(now.distanceTo(before[0]) < 0.6, "pig slid from " + before[0] + " to " + now);
+            var items = level.getEntitiesOfClass(ItemEntity.class, ship.getBoundingBox().inflate(20), i -> i.getItem().is(Items.DIAMOND));
+            helper.assertTrue(items.size() == 1 && Deck.toLocal(ship, items.get(0).position()).distanceTo(new Vec3(4, deck[0], -1)) < 0.6, "item slid off");
+            pig.discard();
             ship.discard();
         }).thenSucceed();
     }
