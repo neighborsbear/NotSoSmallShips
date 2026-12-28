@@ -1,6 +1,6 @@
 An add-on for **Small Ships** that lets you build ships by hand, plank by plank, from a little rowboat to a treasure ship 52 blocks long that you can walk around inside.
 
-![A rowboat next to a treasure ship](https://raw.githubusercontent.com/neighborsbear/SmallShipsShipwright/main/docs/ships.png)
+![A rowboat next to a treasure ship](https://raw.githubusercontent.com/neighborsbear/NotSoSmallShips/main/docs/ships.png)
 
 ## Build her yourself
 
@@ -10,7 +10,7 @@ An add-on for **Small Ships** that lets you build ships by hand, plank by plank,
 
 Every Small Ships vessel can be built this way. By default the Small Ships dockyard no longer makes finished ships, but it still repairs and upgrades them. You can change this in the server settings.
 
-![Building a ship of the line](https://raw.githubusercontent.com/neighborsbear/SmallShipsShipwright/main/docs/building.png)
+![Building a ship of the line](https://raw.githubusercontent.com/neighborsbear/NotSoSmallShips/main/docs/building.png)
 
 ## Three new ships
 
@@ -22,13 +22,13 @@ Every Small Ships vessel can be built this way. By default the Small Ships docky
 
 On the two giant ships you can walk below deck, climb the stairs and rope ladders, and take the wheel standing up.
 
-![Stairs, wheel, hold and cabin](https://raw.githubusercontent.com/neighborsbear/SmallShipsShipwright/main/docs/inside.png)
+![Stairs, wheel, hold and cabin](https://raw.githubusercontent.com/neighborsbear/NotSoSmallShips/main/docs/inside.png)
 
 ## Any wood, even from other mods
 
 Ships take the look of the planks and logs they are built from. Woods added by other mods are found automatically and use their own textures.
 
-![Ships in different woods, one with a painted hull](https://raw.githubusercontent.com/neighborsbear/SmallShipsShipwright/main/docs/woods.png)
+![Ships in different woods, one with a painted hull](https://raw.githubusercontent.com/neighborsbear/NotSoSmallShips/main/docs/woods.png)
 
 ## Life on deck
 
@@ -39,7 +39,7 @@ Ships take the look of the planks and logs they are built from. Woods added by o
 - **Icebreaker bow.** Break through frozen seas. Ice in protected land stays whole.
 - **Unfinished ships** can be found along the shore.
 
-![Deck blocks, anchor and icebreaker bow](https://raw.githubusercontent.com/neighborsbear/SmallShipsShipwright/main/docs/deck.png)
+![Deck blocks, anchor and icebreaker bow](https://raw.githubusercontent.com/neighborsbear/NotSoSmallShips/main/docs/deck.png)
 
 ## Controls
 
@@ -77,4 +77,4 @@ Install it on both the server and the client.
 
 ---
 
-Source code and issue tracker: [GitHub](https://github.com/neighborsbear/SmallShipsShipwright) (MIT)
+Source code and issue tracker: [GitHub](https://github.com/neighborsbear/NotSoSmallShips) (MIT)
