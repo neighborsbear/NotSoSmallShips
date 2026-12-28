@@ -60,6 +60,8 @@ dependencies {
     localRuntime 'maven.modrinth:biomes-o-plenty:BtZKRp69'
     localRuntime 'maven.modrinth:terrablender:6e8GCrLb'
     localRuntime 'maven.modrinth:glitchcore:S2TfWrZR'
+    // -Plithium: 충돌을 바꾸는 최적화 모드와 함께 시험한다
+    if (project.hasProperty('lithium')) localRuntime 'maven.modrinth:lithium:DDUrRVCA'
     // Small Ships가 안에 담고 있는 설정 API. 실행할 때는 그쪽 것을 쓴다.
     compileOnly('fuzs.forgeconfigapiport:forgeconfigapiport-neoforge:21.1.0') { transitive = false }
 }
@@ -115,3 +117,5 @@ tasks.named('runGameTestServer') {
 
 // 서버 콘솔에 명령을 넣을 수 있게 한다
 tasks.named('runServer') { standardInput = System.in }
+
+jar { from('LICENSE') { rename { 'LICENSE_notsosmallships' } } }

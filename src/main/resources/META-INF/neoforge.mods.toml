@@ -1,12 +1,13 @@
 modLoader = "javafml"
 loaderVersion = "[4,)"
-license = "All Rights Reserved"
+license = "MIT"
 
 [[mods]]
 modId = "shipwright"
 version = "${mod_version}"
 displayName = "Not So Small Ships"
 authors = "neighborsbear"
+logoFile = "logo.png"
 description = '''
 Build Small Ships vessels step by step, sail giant ships and break the ice of the polar seas.
 Unofficial addon, not affiliated with the Small Ships authors.

@@ -143,6 +143,10 @@ public final class Photographer {
             bows();
             return;
         }
+        if ("logo".equals(System.getProperty("shipwright.photos.only"))) {
+            logo();
+            return;
+        }
         if (System.getProperty("shipwright.photos.only", "").matches("inside|helms")) {
             if ("inside".equals(System.getProperty("shipwright.photos.only"))) inside();
             helms();
@@ -318,6 +322,27 @@ public final class Photographer {
                     if (tick == 28) shoot("in_" + names[index] + "_climb");
                 });
             }
+        }
+    }
+
+    /** 로고에 쓸 장면: 보물선 옆의 노 젓는 배 */
+    private static void logo() {
+        double x = 4000;
+        add(60, () -> look(x, SEA + 20, -20, x, SEA, 10));
+        add(60, () -> server(level -> {
+            level.setDayTime(2500);
+            level.addFreshEntity(GiantShip.TreasureShip.summon(level, x, SEA + 1, 0));
+            Ship small = com.talhanation.smallships.api.ShipRegistry.get(ResourceLocation.parse("shipwright:rowboat")).summon(level, x + 14, SEA + 1, 37);
+            small.setYRot(-25);
+            level.addFreshEntity(small);
+        }));
+        double[][] eyes = {{27, 1.6, 47, -2, 13, 2}, {22, 1.2, 46, 0, 12, 6}, {34, 5, 40, 0, 11, 0}, {19, 2.2, 45, 2, 14, 10}};
+        for (int i = 0; i < eyes.length; i++) {
+            int index = i;
+            double[] e = eyes[i];
+            add(25, () -> look(x + e[0], SEA + e[1], e[2], x + e[3], SEA + e[4], e[5]));
+            add(1, Photographer::fullSail);
+            add(4, () -> shoot("logo_" + index));
         }
     }
 

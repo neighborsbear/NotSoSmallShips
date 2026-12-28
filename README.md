@@ -1,5 +1,7 @@
 # Not So Small Ships
 
+![Not So Small Ships](src/main/resources/logo.png)
+
 [Small Ships](https://github.com/talhanation/smallships) 애드온 (Minecraft 1.21.1, NeoForge). 배를 물 위에서 한 자리씩 직접 짓고, 작은 노 젓는 배부터 길이 52블록의 보물선까지 몰 수 있습니다.
 
 ## 배 짓기
@@ -25,3 +27,5 @@
 - 물가에서 누군가 짓다 만 배를 발견할 수 있습니다.
 
 필요한 모드: Small Ships 2.0.2 (1.21.1). Small Ships의 코드와 그림은 들어 있지 않습니다. 기능은 aleki's Nifty Ships에서 영감을 받아 새로 만들었습니다.
+
+라이선스: [MIT](LICENSE). 로고는 게임에서 찍은 장면이며, 글꼴은 Anton(SIL OFL)입니다.
