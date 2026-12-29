@@ -1,0 +1,1 @@
+- Fixed an error in Small Ships 2.0.2 that could keep a dedicated server from closing after `/stop`, for example with RCON enabled. The same error no longer appears when a player joins a server

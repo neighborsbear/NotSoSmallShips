@@ -9,7 +9,8 @@
     "ServerGamePacketListenerMixin",
     "ShipMixin",
     "ShipPartMixin",
-    "ShipRegistryMixin"
+    "ShipRegistryMixin",
+    "SmallShipsConfigEventMixin"
   ],
   "injectors": {
     "defaultRequire": 1

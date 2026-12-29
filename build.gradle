@@ -48,6 +48,8 @@ neoForge {
         // 단계마다 사진을 찍고 끝난다 (Photographer)
         photos { client(); gameDirectory = file('run-photos'); systemProperty 'shipwright.photos', 'true'; systemProperty 'shipwright.photos.only', providers.gradleProperty('only').getOrElse('all'); programArguments.addAll '--width', '1280', '--height', '720' }
         server { server(); programArgument '--nogui' }
+        // 켜 둔 전용 서버에 바로 접속한다
+        join { client(); gameDirectory = file('run-photos'); programArguments.addAll '--quickPlayMultiplayer', 'localhost:25565' }
         // 자동 시험: 게임 테스트를 돌리고 끝난다
         gameTestServer { type = 'gameTestServer'; gameDirectory = file('run-gametest'); systemProperty 'neoforge.enabledGameTestNamespaces', mod_id }
     }
